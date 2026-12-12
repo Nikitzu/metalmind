@@ -60,13 +60,13 @@ Manual check on this Mac, then turned back off:
 WHEN the user runs `doctor --recall-token on` THE SYSTEM SHALL record `recall.requireToken: true` in the config, write `VAULT_RECALL_REQUIRE_TOKEN=1` into the watcher unit, and restart the watcher.
 
 ### Enforcement off
-WHEN the user runs `doctor --recall-token off` THE SYSTEM SHALL record `recall.requireToken: false`, remove the variable from the watcher unit, and restart the watcher.
+WHEN the user runs `doctor --recall-token off` THE SYSTEM SHALL record `recall.requireToken: false`, write `VAULT_RECALL_REQUIRE_TOKEN=0` into the watcher unit, and restart the watcher.
 
 ### Setting survives stamp
 WHILE `recall.requireToken` is true THE SYSTEM SHALL write `VAULT_RECALL_REQUIRE_TOKEN=1` into every watcher unit it writes, including on `stamp` and upgrades.
 
 ### Default stays off
-IF the config has no `recall.requireToken`, THEN THE SYSTEM SHALL write no `VAULT_RECALL_REQUIRE_TOKEN` into the watcher unit.
+IF the config has no `recall.requireToken`, THEN THE SYSTEM SHALL write `VAULT_RECALL_REQUIRE_TOKEN=0` into the watcher unit.
 
 ### Client sends the engine's header
 WHEN the CLI calls the recall endpoint THE SYSTEM SHALL send the token file's contents in the `X-Vault-Token` header.
@@ -74,3 +74,4 @@ WHEN the CLI calls the recall endpoint THE SYSTEM SHALL send the token file's co
 ## Clarifications
 
 - The user decided on 12 Dec 2026, through the coordinator, to fix this risk. The Windows and clean-macOS risks stay open.
+- Off is written as `VAULT_RECALL_REQUIRE_TOKEN=0` rather than left out, the way the unit always carries `VAULT_RECALL_LOG_PATH` (empty when off). The engine enforces only on `1`.
