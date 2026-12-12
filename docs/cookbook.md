@@ -147,16 +147,17 @@ If three rephrasings still find nothing, you genuinely don't have a note on that
 
 ### Reading the recall log to find weak queries
 
-`metalmind doctor --recall-audit` replays the opt-in recall log and tells you which of *your* queries are failing. To enable it, set `METALMIND_RECALL_LOG_PATH=~/.metalmind/recall-log.ndjson` in your shell rc. Then a week or two later:
+`metalmind doctor --recall-audit` replays the opt-in recall log and tells you which of *your* queries are failing. Turn the log on with `metalmind doctor --recall-log on`. Then a week or two later:
 
 ```bash
 metalmind doctor --recall-audit --recall-audit-days 14
 ```
 
-Output shows top 25 unique candidates ranked by frequency, classified as:
+Output shows a row per week, the notes recall found most, and up to 25 failing queries ranked by frequency. Each query is classified as:
 
-- **`ok`** - recall hit something with score ≥ 0.3.
-- **`weak-hit`** - top score < 0.3. Either the query is unusual or the matching note is buried.
+- **`ok`** - the engine's confidence was high or medium.
+- **`weak`** - confidence was low. Either the query is unusual or the matching note is buried.
+- **`unjudged`** - logged by an engine before 1.1.0, or on a vault too small to calibrate.
 - **`zero-hit`** - no hits at all. Either you genuinely don't have a note on that topic, or your wording diverges hard from the vault's wording. Worth investigating each.
 
 The recall log is local-only, opt-in, and never leaves your machine. Don't enable it on a vault that contains client secrets.

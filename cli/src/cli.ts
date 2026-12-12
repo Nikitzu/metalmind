@@ -158,7 +158,7 @@ program
     '--recall-audit',
     'Replay the recall log; surface zero-hit and weak queries as /save candidates',
   )
-  .option('--recall-audit-days <n>', 'Window for --recall-audit (default 7)', (v) => Number(v))
+  .option('--recall-audit-days <n>', 'Window for --recall-audit (default 56)', (v) => Number(v))
   .addOption(recallLogOption())
   .action((cmdOpts: DoctorCliOpts) => doctor('doctor', cmdOpts));
 program
@@ -169,7 +169,7 @@ program
     '--recall-audit',
     'Replay the recall log; surface zero-hit and weak queries as /save candidates',
   )
-  .option('--recall-audit-days <n>', 'Window for --recall-audit (default 7)', (v) => Number(v))
+  .option('--recall-audit-days <n>', 'Window for --recall-audit (default 56)', (v) => Number(v))
   .addOption(recallLogOption())
   .action((cmdOpts: DoctorCliOpts) => doctor('pulse', cmdOpts));
 program

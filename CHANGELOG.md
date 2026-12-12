@@ -6,6 +6,16 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **Recall health over time.** `doctor --recall-audit` prints one row per week (queries, zero-hit, weak, unjudged) and the notes recall finds most, over a 56-day window by default.
+
+### Fixed
+
+- **The recall audit no longer counts nearly every query as weak.** It compared the fused rank score with 0.3, which hybrid scores never reach. It now uses the engine's calibrated confidence (engine 1.1.0, which this release installs); queries logged before that show as unjudged.
+
 ## 1.2.0 - 2026-12-11
 
 ### Changed

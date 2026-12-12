@@ -22,7 +22,13 @@ metalmind doctor --recall-audit
 metalmind doctor --recall-audit --recall-audit-days 30
 ```
 
-Replays the recall log for the last 7 days (or the days you give) and lists the queries that found nothing or only weak hits. Those are the notes worth writing next.
+Replays the recall log for the last 56 days (or the days you give) and prints:
+
+- one row per week: queries, zero-hit, weak and unjudged counts, oldest first, so you can see whether recall is getting better
+- the 10 notes recall found most
+- the queries that found nothing or only weak hits, most repeated first. Those are the notes worth writing next.
+
+A query is weak when the engine's confidence for it is low. Confidence is measured against your own vault (engine 1.1.0 and later). Queries logged by an older engine, or on a vault too small to calibrate, show as unjudged.
 
 The recall log is off by default, because it keeps your queries word for word, like shell history. It never leaves your machine. Turn it on or off with:
 

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import { basename, join } from 'node:path';
@@ -44,6 +44,7 @@ import { scribeBackfillType, typeGapSummary } from '../scribe/scribe.js';
 import { runCommand } from '../util/exec.js';
 import { detectObsidian } from '../util/obsidian.js';
 import { detectTolaria } from '../util/tolaria.js';
+import { runRecallAudit } from './recall-audit.js';
 
 export interface DoctorOptions {
   deep?: boolean;
@@ -51,7 +52,6 @@ export interface DoctorOptions {
   recallAuditDays?: number;
   recallLog?: 'on' | 'off';
 }
-const ZERO_HIT_SCORE_FLOOR = 0.3;
 
 export interface DeepCheck {
   name: string;
@@ -853,108 +853,6 @@ export async function runDeepChecks(config: Config): Promise<DeepCheck[]> {
   ];
 }
 
-interface RecallLogEntry {
-  ts: string;
-  query: string;
-  mode: string;
-  rerank: boolean;
-  k: number;
-  hit_count: number;
-  top_files: string[];
-  top_score: number | null;
-}
-
-function parseRecallLog(path: string, sinceMs: number): RecallLogEntry[] {
-  if (!existsSync(path)) return [];
-  const text = readFileSync(path, 'utf8');
-  const out: RecallLogEntry[] = [];
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      const e = JSON.parse(line) as RecallLogEntry;
-      const t = Date.parse(e.ts);
-      if (Number.isFinite(t) && t >= sinceMs) out.push(e);
-    } catch {
-      // skip malformed lines
-    }
-  }
-  return out;
-}
-
-function classifyEntry(e: RecallLogEntry): 'zero-hit' | 'weak-hit' | 'ok' {
-  if (e.hit_count === 0) return 'zero-hit';
-  const top = e.top_score;
-  if (typeof top === 'number' && top < ZERO_HIT_SCORE_FLOOR) return 'weak-hit';
-  return 'ok';
-}
-
-async function runRecallAudit(opts: DoctorOptions): Promise<void> {
-  const path = process.env.METALMIND_RECALL_LOG_PATH ?? RECALL_LOG_PATH;
-  const days = opts.recallAuditDays ?? 7;
-  const sinceMs = Date.now() - days * 86400 * 1000;
-
-  log.step(`Recall audit (last ${days} day(s))`);
-  if (!existsSync(path)) {
-    log.warn(`No recall log at ${path}.`);
-    log.info(
-      [
-        'Recall logging is off by default: the log captures queries verbatim, like shell',
-        `history, and never leaves this machine. Turn it on with \`${command('pulse')} --recall-log on\`,`,
-        'run a few queries, then re-run this audit.',
-      ].join('\n'),
-    );
-    return;
-  }
-
-  const entries = parseRecallLog(path, sinceMs);
-  if (entries.length === 0) {
-    log.info(`Log exists at ${path} but no entries within the window.`);
-    return;
-  }
-
-  const buckets = { 'zero-hit': 0, 'weak-hit': 0, ok: 0 };
-  const weak: RecallLogEntry[] = [];
-  for (const e of entries) {
-    const cls = classifyEntry(e);
-    buckets[cls] += 1;
-    if (cls !== 'ok') weak.push(e);
-  }
-
-  log.success(
-    `${entries.length} queries scanned · ok=${buckets.ok} · weak=${buckets['weak-hit']} · zero=${buckets['zero-hit']}`,
-  );
-
-  if (weak.length === 0) {
-    log.success('No weak or zero-hit queries - recall is healthy on the recent window.');
-    return;
-  }
-
-  log.step('Candidates for /save (queries that returned little)');
-  const groups = new Map<string, { query: string; count: number; cls: string }>();
-  for (const e of weak) {
-    const key = e.query.trim().toLowerCase();
-    const cls = classifyEntry(e);
-    const g = groups.get(key);
-    if (g) {
-      g.count += 1;
-      if (cls === 'zero-hit') g.cls = 'zero-hit';
-    } else {
-      groups.set(key, { query: e.query, count: 1, cls });
-    }
-  }
-  const ranked = [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 25);
-  for (const g of ranked) {
-    const tag = g.cls === 'zero-hit' ? '0-hit' : 'weak ';
-    const times = g.count > 1 ? ` (${g.count}×)` : '';
-    log.info(`[${tag}]${times} ${g.query}`);
-  }
-  log.info('');
-  log.info(
-    'Workflow: open the relevant note in your vault, refine it, then `/save` ' +
-      'to surface a future query.',
-  );
-}
-
 async function setRecallLog(on: boolean): Promise<void> {
   const config = await readConfig();
   if (!config) {
@@ -980,7 +878,7 @@ export async function doctor(invokedAs = 'doctor', opts: DoctorOptions = {}): Pr
   }
   if (opts.recallAudit) {
     intro(`metalmind ${invokedAs} --recall-audit`);
-    await runRecallAudit(opts);
+    await runRecallAudit({ days: opts.recallAuditDays });
     outro('Audit complete.');
     return;
   }
