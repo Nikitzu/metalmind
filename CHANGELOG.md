@@ -6,7 +6,7 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
-## Unreleased
+## 1.3.0 - 2026-12-12
 
 ### Changed
 
@@ -15,6 +15,8 @@ The single source of truth for a release is the git tag and the published [npm p
 ### Fixed
 
 - **The recall audit no longer counts nearly every query as weak.** It compared the fused rank score with 0.3, which hybrid scores never reach. It now uses the engine's calibrated confidence (engine 1.1.0, which this release installs); queries logged before that show as unjudged.
+- **Requiring the recall token works, and lasts.** On a shared machine, `metalmind doctor --recall-token on` stops other accounts from querying your vault. The setting is kept in config and written into the watcher service, so `stamp` and upgrades keep it. Before, it could only be set by hand, was lost on the next `stamp`, and refused every CLI recall because the CLI sent the token under an old header name.
+- **`init` no longer turns off agent teams you enabled yourself.** With teams off, `init` and uninstall removed the agent-teams settings whether or not metalmind had written them. metalmind now records the settings it writes and removes only those.
 
 ## 1.2.0 - 2026-12-11
 
