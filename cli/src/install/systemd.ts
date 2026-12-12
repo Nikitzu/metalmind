@@ -13,6 +13,7 @@ export interface InstallSystemdOptions {
   vaultPath: string;
   watcherBin: string;
   recallLogPath?: string;
+  requireToken?: boolean;
   templatesDir?: string;
   systemdUserDir?: string;
   skipEnable?: boolean;
@@ -63,6 +64,7 @@ export async function installSystemdWatcher(
     STATE_DIR: ENGINE_STATE_DIR,
     PATH_VALUE: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
     RECALL_LOG_PATH: opts.recallLogPath ?? '',
+    REQUIRE_TOKEN: opts.requireToken ? '1' : '0',
   });
 
   const prior = existsSync(servicePath) ? await readFile(servicePath, 'utf8') : null;

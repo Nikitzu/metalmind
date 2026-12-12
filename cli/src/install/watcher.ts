@@ -11,6 +11,7 @@ export type WatcherPlatform = 'darwin' | 'linux';
 export interface InstallWatcherOptions {
   vaultPath: string;
   recallLogPath?: string;
+  requireToken?: boolean;
   watcherBin: string;
   platformOverride?: WatcherPlatform;
   launchAgentsDir?: string;
@@ -51,8 +52,10 @@ function detectPlatform(override?: WatcherPlatform): WatcherPlatform {
 export async function installWatcher(opts: InstallWatcherOptions): Promise<InstallWatcherResult> {
   const target = detectPlatform(opts.platformOverride);
   await mkdir(join(opts.vaultPath, '.metalmind-stack'), { recursive: true });
-  const recallLogPath =
-    opts.recallLogPath ?? ((await readConfig())?.recall.logQueries ? RECALL_LOG_PATH : '');
+  const config =
+    opts.recallLogPath === undefined || opts.requireToken === undefined ? await readConfig() : null;
+  const recallLogPath = opts.recallLogPath ?? (config?.recall.logQueries ? RECALL_LOG_PATH : '');
+  const requireToken = opts.requireToken ?? config?.recall.requireToken === true;
 
   if (target === 'darwin') {
     const r = await installLaunchdWatcher({
@@ -61,6 +64,7 @@ export async function installWatcher(opts: InstallWatcherOptions): Promise<Insta
       templatesDir: opts.templatesDir,
       launchAgentsDir: opts.launchAgentsDir,
       recallLogPath,
+      requireToken,
       skipLoad: opts.skipStart,
       forceRestart: opts.forceRestart,
     });
@@ -78,6 +82,7 @@ export async function installWatcher(opts: InstallWatcherOptions): Promise<Insta
     templatesDir: opts.templatesDir,
     systemdUserDir: opts.systemdUserDir,
     recallLogPath,
+    requireToken,
     skipEnable: opts.skipStart,
     forceRestart: opts.forceRestart,
   });
