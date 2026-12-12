@@ -26,6 +26,10 @@ describe('recallAuthHeaders', () => {
     await expect(recallAuthHeaders()).resolves.toEqual({ [RECALL_TOKEN_HEADER]: 'abc123' });
   });
 
+  it('names the header the engine checks', () => {
+    expect(RECALL_TOKEN_HEADER).toBe('X-Vault-Token');
+  });
+
   it('returns no headers when the file is absent - grace mode carries the call', async () => {
     process.env.METALMIND_RECALL_TOKEN_PATH = join(dir, 'missing');
 
