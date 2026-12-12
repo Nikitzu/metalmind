@@ -51,6 +51,7 @@ export interface DoctorOptions {
   recallAudit?: boolean;
   recallAuditDays?: number;
   recallLog?: 'on' | 'off';
+  recallToken?: 'on' | 'off';
 }
 
 export interface DeepCheck {
@@ -871,9 +872,35 @@ async function setRecallLog(on: boolean): Promise<void> {
   log.success(on ? `Recall log on: queries are written to ${RECALL_LOG_PATH}` : 'Recall log off');
 }
 
+async function setRecallToken(on: boolean): Promise<void> {
+  const config = await readConfig();
+  if (!config) {
+    log.error('No metalmind config yet. Run `metalmind init` first.');
+    process.exitCode = 1;
+    return;
+  }
+  config.recall.requireToken = on;
+  await writeConfig(config);
+  await installWatcher({
+    vaultPath: config.vaultPath,
+    watcherBin: await resolveWatcherBinPath(),
+    requireToken: on,
+    forceRestart: true,
+  });
+  log.success(
+    on
+      ? 'Recall token required: other accounts on this machine can no longer query your vault'
+      : 'Recall token not required',
+  );
+}
+
 export async function doctor(invokedAs = 'doctor', opts: DoctorOptions = {}): Promise<void> {
   if (opts.recallLog) {
     await setRecallLog(opts.recallLog === 'on');
+    return;
+  }
+  if (opts.recallToken) {
+    await setRecallToken(opts.recallToken === 'on');
     return;
   }
   if (opts.recallAudit) {

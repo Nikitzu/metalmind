@@ -143,11 +143,17 @@ type DoctorCliOpts = {
   recallAudit?: boolean;
   recallAuditDays?: number;
   recallLog?: 'on' | 'off';
+  recallToken?: 'on' | 'off';
 };
 const recallLogOption = () =>
   new Option(
     '--recall-log <state>',
     'Log recall queries locally for --recall-audit (verbatim, like shell history)',
+  ).choices(['on', 'off']);
+const recallTokenOption = () =>
+  new Option(
+    '--recall-token <state>',
+    'Require the recall token, so other accounts on a shared machine cannot query your vault',
   ).choices(['on', 'off']);
 
 program
@@ -160,6 +166,7 @@ program
   )
   .option('--recall-audit-days <n>', 'Window for --recall-audit (default 56)', (v) => Number(v))
   .addOption(recallLogOption())
+  .addOption(recallTokenOption())
   .action((cmdOpts: DoctorCliOpts) => doctor('doctor', cmdOpts));
 program
   .command('pulse')
@@ -171,6 +178,7 @@ program
   )
   .option('--recall-audit-days <n>', 'Window for --recall-audit (default 56)', (v) => Number(v))
   .addOption(recallLogOption())
+  .addOption(recallTokenOption())
   .action((cmdOpts: DoctorCliOpts) => doctor('pulse', cmdOpts));
 program
   .command('uninstall')
