@@ -167,12 +167,51 @@ describe('settings', () => {
         }),
         'utf8',
       );
-      const result = await applyAgentTeams({ settingsPath, enable: false });
+      const result = await applyAgentTeams({
+        settingsPath,
+        enable: false,
+        owned: ['env', 'teammateMode'],
+      });
       expect(result.changed).toBe(true);
+      expect(result.owned).toEqual([]);
       const data = await readJson(settingsPath);
       expect(data.env?.OTHER_VAR).toBe('keep-me');
       expect(data.env?.[AGENT_TEAMS_ENV_KEY]).toBeUndefined();
       expect(data.teammateMode).toBeUndefined();
+    });
+
+    it('claims only the keys it writes on enable', async () => {
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ env: { [AGENT_TEAMS_ENV_KEY]: '1' } }),
+        'utf8',
+      );
+      const result = await applyAgentTeams({ settingsPath, enable: true });
+      expect(result.owned).toEqual(['teammateMode']);
+    });
+
+    it('clearAgentTeams leaves hand-set keys when metalmind owns none', async () => {
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ env: { [AGENT_TEAMS_ENV_KEY]: '1' }, teammateMode: 'tmux' }),
+        'utf8',
+      );
+      expect(await clearAgentTeams(settingsPath)).toBe(false);
+      const data = await readJson(settingsPath);
+      expect(data.teammateMode).toBe('tmux');
+    });
+
+    it('leaves keys the user set by hand when metalmind does not own them', async () => {
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ env: { [AGENT_TEAMS_ENV_KEY]: '1' }, teammateMode: 'tmux' }),
+        'utf8',
+      );
+      const result = await applyAgentTeams({ settingsPath, enable: false });
+      expect(result.changed).toBe(false);
+      const data = await readJson(settingsPath);
+      expect(data.env?.[AGENT_TEAMS_ENV_KEY]).toBe('1');
+      expect(data.teammateMode).toBe('tmux');
     });
 
     it('does not strip a non-tmux teammateMode the user set themselves on disable', async () => {
@@ -186,8 +225,8 @@ describe('settings', () => {
 
   describe('clearAgentTeams', () => {
     it('removes our keys and reports changed=true', async () => {
-      await applyAgentTeams({ settingsPath, enable: true });
-      const changed = await clearAgentTeams(settingsPath);
+      const { owned } = await applyAgentTeams({ settingsPath, enable: true });
+      const changed = await clearAgentTeams(settingsPath, owned);
       expect(changed).toBe(true);
       const data = await readJson(settingsPath);
       expect(data.teammateMode).toBeUndefined();
