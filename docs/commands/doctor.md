@@ -38,3 +38,14 @@ metalmind doctor --recall-log off
 ```
 
 The setting survives `stamp` and upgrades.
+
+## On a shared machine
+
+The recall endpoint listens on `127.0.0.1`, which every account on the machine can reach. The watcher writes a token to `~/.metalmind/recall-token`, readable only by you, and the CLI sends it with every recall. Require it, so other accounts can no longer query your vault:
+
+```bash
+metalmind doctor --recall-token on
+metalmind doctor --recall-token off
+```
+
+It is off by default: on a single-user machine anything running as you can read the vault directly anyway. The setting survives `stamp` and upgrades. Scripts that call the endpoint must send the token file's contents in the `X-Vault-Token` header.

@@ -13,6 +13,7 @@ export interface InstallWatcherOptions {
   vaultPath: string;
   watcherBin: string;
   recallLogPath?: string;
+  requireToken?: boolean;
   templatesDir?: string;
   launchAgentsDir?: string;
   skipLoad?: boolean;
@@ -63,6 +64,7 @@ export async function installLaunchdWatcher(
     STATE_DIR: ENGINE_STATE_DIR,
     PATH_VALUE: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
     RECALL_LOG_PATH: opts.recallLogPath ?? '',
+    REQUIRE_TOKEN: opts.requireToken ? '1' : '0',
   });
 
   const prior = existsSync(plistPath) ? await readFile(plistPath, 'utf8') : null;

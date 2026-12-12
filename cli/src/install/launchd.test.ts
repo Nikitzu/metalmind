@@ -55,6 +55,25 @@ describe('launchd watcher', () => {
     await rm(tmp, { recursive: true, force: true });
   });
 
+  it('carries the token setting into the real plist, and writes 0 by default', async () => {
+    runCommand.mockResolvedValue(mockOk());
+    const { getTemplatesDir } = await import('../util/paths.js');
+    const { installLaunchdWatcher } = await import('./launchd.js');
+    const base = {
+      vaultPath: '/v',
+      watcherBin: '/w',
+      templatesDir: getTemplatesDir(),
+      launchAgentsDir,
+    };
+    const setting = (v: string) =>
+      new RegExp(`<key>VAULT_RECALL_REQUIRE_TOKEN</key>\\s*<string>${v}</string>`);
+
+    const on = await installLaunchdWatcher({ ...base, requireToken: true });
+    expect(await readFile(on.plistPath, 'utf8')).toMatch(setting('1'));
+    const off = await installLaunchdWatcher(base);
+    expect(await readFile(off.plistPath, 'utf8')).toMatch(setting('0'));
+  });
+
   it('renders plist with vaultPath + uvPath substituted', async () => {
     runCommand.mockResolvedValueOnce(mockOk());
     const { installLaunchdWatcher } = await import('./launchd.js');

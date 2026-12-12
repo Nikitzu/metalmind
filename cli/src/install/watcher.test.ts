@@ -11,6 +11,9 @@ const runCommand = vi.hoisted(() =>
 
 vi.mock('../util/exec.js', () => ({ runCommand }));
 
+const readConfig = vi.hoisted(() => vi.fn<() => Promise<unknown>>(async () => null));
+vi.mock('../config.js', () => ({ readConfig }));
+
 function ok(stdout = ''): CommandResult {
   return { stdout, stderr: '', ok: true, exitCode: 0 };
 }
@@ -39,6 +42,28 @@ describe('watcher dispatch', () => {
 
   afterEach(async () => {
     await rm(tmp, { recursive: true, force: true });
+  });
+
+  it('takes the token setting from config when the caller does not pass it, so stamp keeps it', async () => {
+    const launchAgentsDir = join(tmp, 'LaunchAgents');
+    runCommand.mockResolvedValue(ok());
+    readConfig.mockResolvedValueOnce({ recall: { logQueries: false, requireToken: true } });
+    await writeFile(
+      join(templatesDir, 'launchd', 'com.metalmind.vault-indexer.plist.template'),
+      '<plist>{{WATCHER_BIN}} {{VAULT_PATH}} {{PATH_VALUE}} token={{REQUIRE_TOKEN}}</plist>',
+      'utf8',
+    );
+
+    const { installWatcher } = await import('./watcher.js');
+    const result = await installWatcher({
+      platformOverride: 'darwin',
+      vaultPath: join(tmp, 'vault'),
+      watcherBin: '/w',
+      templatesDir,
+      launchAgentsDir,
+    });
+
+    expect(await readFile(result.unitPath, 'utf8')).toContain('token=1');
   });
 
   it('darwin → installs launchd plist', async () => {

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const RECALL_TOKEN_HEADER = 'X-Metalmind-Token';
+export const RECALL_TOKEN_HEADER = 'X-Vault-Token';
 
 export function recallTokenPath(): string {
   return process.env.METALMIND_RECALL_TOKEN_PATH ?? join(homedir(), '.metalmind', 'recall-token');
