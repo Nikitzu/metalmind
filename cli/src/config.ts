@@ -32,6 +32,7 @@ const JudgeSchema = z.object({
 const InstallShapeSchema = z.object({
   profile: z.enum(['core', 'full']),
   teams: z.boolean(),
+  teamsOwned: z.array(z.enum(['env', 'teammateMode'])).optional(),
 });
 
 export const ConfigSchema = z.object({

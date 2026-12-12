@@ -435,6 +435,7 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
       return answer;
     },
   });
+  let teamsOwned = priorConfig?.install?.teamsOwned ?? [];
   const installCodexHost = chosenHosts.includes('codex');
   const installCursorHost = chosenHosts.includes('cursor');
 
@@ -445,7 +446,8 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
     if (mcp.skipped.length > 0) log.info(`  already present: ${mcp.skipped.join(', ')}`);
 
     log.step('Configuring agent teams');
-    const teams = await applyAgentTeams({ enable: enableTeams });
+    const teams = await applyAgentTeams({ enable: enableTeams, owned: teamsOwned });
+    teamsOwned = teams.owned;
     if (teams.changed) {
       if (enableTeams) {
         if (teams.envSet)
@@ -456,7 +458,11 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
         log.info(`  cleared agent-teams keys from ${teams.settingsPath}`);
       }
     } else {
-      log.info(enableTeams ? '  agent teams already enabled' : '  agent teams already disabled');
+      log.info(
+        enableTeams
+          ? '  agent teams already enabled'
+          : '  agent teams: nothing metalmind set to remove (keys you set yourself are left alone)',
+      );
     }
 
     const captureHooks = await applyCaptureHooks(capture);
@@ -599,7 +605,7 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
       logContent: priorConfig?.judge.logContent ?? false,
     },
     hosts: chosenHosts,
-    install: { profile: core ? 'core' : 'full', teams: enableTeams },
+    install: { profile: core ? 'core' : 'full', teams: enableTeams, teamsOwned },
     ...(capture ? { capture: { enabled: true } } : {}),
   };
   if (priorConfig) {

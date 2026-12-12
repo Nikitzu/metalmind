@@ -143,7 +143,7 @@ export async function teardown(opts: TeardownOptions): Promise<TeardownResult> {
   const { claudeDir, settingsPath } = opts;
 
   result.memoryRoutingCleared = await clearMemoryRouting(settingsPath);
-  result.agentTeamsCleared = await clearAgentTeams(settingsPath);
+  result.agentTeamsCleared = await clearAgentTeams(settingsPath, config?.install?.teamsOwned);
   result.sessionStartHook.registrationCleared = await clearMetalmindSessionStartHook(settingsPath);
   result.captureHooksCleared = (await applyCaptureHooks(false, settingsPath)).changed;
   const hookScriptPath = join(claudeDir, 'hooks', METALMIND_HOOK_FILENAME);

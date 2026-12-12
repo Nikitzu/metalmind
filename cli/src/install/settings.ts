@@ -28,9 +28,12 @@ export interface ClaudeSettings {
   [key: string]: unknown;
 }
 
+export type AgentTeamsKey = 'env' | 'teammateMode';
+
 export interface AgentTeamsOptions {
   settingsPath?: string;
   enable: boolean;
+  owned?: readonly AgentTeamsKey[];
 }
 
 export interface AgentTeamsResult {
@@ -38,6 +41,7 @@ export interface AgentTeamsResult {
   changed: boolean;
   envSet: boolean;
   teammateModeSet: boolean;
+  owned: AgentTeamsKey[];
 }
 
 export interface MemoryRoutingOptions {
@@ -112,39 +116,47 @@ export async function applyAgentTeams(opts: AgentTeamsOptions): Promise<AgentTea
   const env = data.env ?? {};
   let envSet = false;
   let teammateModeSet = false;
+  const owned = new Set(opts.owned ?? []);
 
   if (opts.enable) {
     if (env[AGENT_TEAMS_ENV_KEY] !== '1') {
       env[AGENT_TEAMS_ENV_KEY] = '1';
       data.env = env;
       envSet = true;
+      owned.add('env');
     }
     if (data.teammateMode !== AGENT_TEAMS_TEAMMATE_MODE) {
       data.teammateMode = AGENT_TEAMS_TEAMMATE_MODE;
       teammateModeSet = true;
+      owned.add('teammateMode');
     }
   } else {
-    if (AGENT_TEAMS_ENV_KEY in env) {
+    if (owned.has('env') && AGENT_TEAMS_ENV_KEY in env) {
       delete env[AGENT_TEAMS_ENV_KEY];
       if (Object.keys(env).length === 0) delete data.env;
       else data.env = env;
       envSet = true;
     }
-    if (data.teammateMode === AGENT_TEAMS_TEAMMATE_MODE) {
+    if (owned.has('teammateMode') && data.teammateMode === AGENT_TEAMS_TEAMMATE_MODE) {
       delete data.teammateMode;
       teammateModeSet = true;
     }
+    owned.clear();
   }
 
   const changed = envSet || teammateModeSet;
   if (changed) await writeSettings(settingsPath, data);
-  return { settingsPath, changed, envSet, teammateModeSet };
+  return { settingsPath, changed, envSet, teammateModeSet, owned: [...owned] };
 }
 
-export async function clearAgentTeams(settingsPath?: string): Promise<boolean> {
+export async function clearAgentTeams(
+  settingsPath?: string,
+  owned?: readonly AgentTeamsKey[],
+): Promise<boolean> {
   const result = await applyAgentTeams({
     settingsPath: settingsPath ?? DEFAULT_SETTINGS_PATH,
     enable: false,
+    owned,
   });
   return result.changed;
 }
