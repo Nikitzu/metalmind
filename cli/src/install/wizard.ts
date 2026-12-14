@@ -436,6 +436,7 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
     },
   });
   let teamsOwned = priorConfig?.install?.teamsOwned ?? [];
+  let memoryRoutingOwned = priorConfig?.memoryRoutingOwned === true;
   const installCodexHost = chosenHosts.includes('codex');
   const installCursorHost = chosenHosts.includes('cursor');
 
@@ -474,7 +475,11 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
     }
 
     log.step('Applying memory routing');
-    const mem = await applyMemoryRouting({ disableNative: memoryRouting === 'vault-only' });
+    const mem = await applyMemoryRouting({
+      disableNative: memoryRouting === 'vault-only',
+      owned: memoryRoutingOwned,
+    });
+    memoryRoutingOwned = mem.owned;
     if (mem.changed) {
       log.success(
         memoryRouting === 'vault-only'
@@ -596,6 +601,7 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
       registered: [...(serena ? ['serena'] : [])],
     },
     memoryRouting,
+    memoryRoutingOwned,
     hooks: { claudeCode: priorConfig?.hooks.claudeCode ?? false },
     forge: priorConfig?.forge ?? { groups: {} },
     skills: { eodHook, notifications },

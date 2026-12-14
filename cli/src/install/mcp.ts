@@ -32,7 +32,6 @@ export interface RegisterMcpResult {
 export interface UnregisterMcpOptions {
   servers: string[];
   claudeJsonPath?: string;
-  clearTeammateMode?: boolean;
 }
 
 export interface UnregisterMcpResult {
@@ -109,10 +108,6 @@ export async function unregisterMcpServers(
     } else {
       notPresent.push(name);
     }
-  }
-
-  if (opts.clearTeammateMode && data.teammateMode !== undefined) {
-    delete data.teammateMode;
   }
 
   await writeClaudeJson(claudeJsonPath, data);

@@ -142,7 +142,7 @@ export async function teardown(opts: TeardownOptions): Promise<TeardownResult> {
 
   const { claudeDir, settingsPath } = opts;
 
-  result.memoryRoutingCleared = await clearMemoryRouting(settingsPath);
+  result.memoryRoutingCleared = await clearMemoryRouting(settingsPath, config?.memoryRoutingOwned);
   result.agentTeamsCleared = await clearAgentTeams(settingsPath, config?.install?.teamsOwned);
   result.sessionStartHook.registrationCleared = await clearMetalmindSessionStartHook(settingsPath);
   result.captureHooksCleared = (await applyCaptureHooks(false, settingsPath)).changed;
@@ -168,7 +168,6 @@ export async function teardown(opts: TeardownOptions): Promise<TeardownResult> {
   const mcp = await unregisterMcpServers({
     servers: ['vault-rag', 'serena'],
     claudeJsonPath: opts.claudeJsonPath,
-    clearTeammateMode: true,
   });
   result.mcp = { removed: mcp.removed, notPresent: mcp.notPresent };
 

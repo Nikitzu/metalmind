@@ -261,6 +261,28 @@ describe('teardown', () => {
     expect(data.mcpServers['vault-rag']).toBeUndefined();
   });
 
+  it('leaves a teammateMode the user set in ~/.claude.json', async () => {
+    runCommand.mockResolvedValue(ok());
+    const fs = await import('node:fs/promises');
+    const data = JSON.parse(await fs.readFile(claudeJsonPath, 'utf8'));
+    await writeFile(claudeJsonPath, JSON.stringify({ ...data, teammateMode: 'tmux' }), 'utf8');
+
+    const { teardown } = await import('./teardown.js');
+    await teardown({
+      config: baseConfig(vaultPath),
+      launchAgentsDir,
+      claudeJsonPath,
+      aliasesPath,
+      zshrcPath,
+      claudeDir,
+      platformOverride: 'darwin',
+      settingsPath,
+      configPath,
+    });
+
+    expect(JSON.parse(await fs.readFile(claudeJsonPath, 'utf8')).teammateMode).toBe('tmux');
+  });
+
   it('runs uv tool uninstall when removeSerena=true', async () => {
     runCommand
       .mockResolvedValueOnce(ok()) // launchctl unload
