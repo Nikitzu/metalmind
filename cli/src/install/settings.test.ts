@@ -46,10 +46,39 @@ describe('settings', () => {
         JSON.stringify({ env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } }),
         'utf8',
       );
-      const result = await applyMemoryRouting({ settingsPath, disableNative: false });
+      const result = await applyMemoryRouting({ settingsPath, disableNative: false, owned: true });
       expect(result.changed).toBe(true);
+      expect(result.owned).toBe(false);
       const data = await readJson(settingsPath);
       expect(data.env).toBeUndefined();
+    });
+
+    it('leaves a hand-set key when metalmind did not write it', async () => {
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } }),
+        'utf8',
+      );
+      const result = await applyMemoryRouting({ settingsPath, disableNative: false });
+      expect(result.changed).toBe(false);
+      const data = await readJson(settingsPath);
+      expect(data.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    });
+
+    it('claims the key only when it writes it', async () => {
+      expect((await applyMemoryRouting({ settingsPath, disableNative: true })).owned).toBe(true);
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } }),
+        'utf8',
+      );
+      expect((await applyMemoryRouting({ settingsPath, disableNative: true })).owned).toBe(false);
+    });
+
+    it('keeps an earlier claim while the key stays set', async () => {
+      await applyMemoryRouting({ settingsPath, disableNative: true });
+      const second = await applyMemoryRouting({ settingsPath, disableNative: true, owned: true });
+      expect(second.owned).toBe(true);
     });
 
     it('is idempotent when already in desired state', async () => {
@@ -110,10 +139,21 @@ describe('settings', () => {
         }),
         'utf8',
       );
-      const changed = await clearMemoryRouting(settingsPath);
+      const changed = await clearMemoryRouting(settingsPath, true);
       expect(changed).toBe(true);
       const data = await readJson(settingsPath);
       expect(data.env).toEqual({ FOO: 'bar' });
+    });
+
+    it('leaves a hand-set key when metalmind did not write it', async () => {
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } }),
+        'utf8',
+      );
+      expect(await clearMemoryRouting(settingsPath)).toBe(false);
+      const data = await readJson(settingsPath);
+      expect(data.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
     });
 
     it('returns false when file does not exist', async () => {

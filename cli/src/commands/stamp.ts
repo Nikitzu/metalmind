@@ -97,7 +97,12 @@ export async function stamp(opts: StampOptions = {}): Promise<void> {
     log.step('Memory routing');
     const mem = await applyMemoryRouting({
       disableNative: config.memoryRouting === 'vault-only',
+      owned: config.memoryRoutingOwned,
     });
+    if (mem.owned !== (config.memoryRoutingOwned === true)) {
+      config.memoryRoutingOwned = mem.owned;
+      await writeConfig(config);
+    }
     log.info(mem.changed ? '  settings.json env updated' : '  settings.json already correct');
 
     log.step('SessionStart hook');

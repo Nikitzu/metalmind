@@ -64,6 +64,7 @@ export const ConfigSchema = z.object({
     claudeCode: z.boolean(),
   }),
   memoryRouting: MemoryRoutingSchema.default('vault-only'),
+  memoryRoutingOwned: z.boolean().optional(),
   forge: z.object({
     groups: z.record(z.string(), ForgeGroupSchema),
   }),

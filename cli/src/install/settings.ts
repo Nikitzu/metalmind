@@ -47,12 +47,14 @@ export interface AgentTeamsResult {
 export interface MemoryRoutingOptions {
   settingsPath?: string;
   disableNative: boolean;
+  owned?: boolean;
 }
 
 export interface MemoryRoutingResult {
   settingsPath: string;
   changed: boolean;
   priorValue: string | undefined;
+  owned: boolean;
 }
 
 export interface SessionStartHookOptions {
@@ -86,13 +88,16 @@ export async function applyMemoryRouting(opts: MemoryRoutingOptions): Promise<Me
   const priorValue = env[DISABLE_AUTO_MEMORY_KEY];
 
   let changed = false;
+  let owned = opts.owned === true && priorValue !== undefined;
   if (opts.disableNative) {
     if (priorValue !== '1') {
       env[DISABLE_AUTO_MEMORY_KEY] = '1';
       data.env = env;
       changed = true;
+      owned = true;
     }
-  } else if (priorValue !== undefined) {
+  } else if (owned) {
+    owned = false;
     delete env[DISABLE_AUTO_MEMORY_KEY];
     if (Object.keys(env).length === 0) delete data.env;
     else data.env = env;
@@ -100,7 +105,7 @@ export async function applyMemoryRouting(opts: MemoryRoutingOptions): Promise<Me
   }
 
   if (changed) await writeSettings(settingsPath, data);
-  return { settingsPath, changed, priorValue };
+  return { settingsPath, changed, priorValue, owned };
 }
 
 /**
@@ -161,9 +166,9 @@ export async function clearAgentTeams(
   return result.changed;
 }
 
-export async function clearMemoryRouting(settingsPath?: string): Promise<boolean> {
+export async function clearMemoryRouting(settingsPath?: string, owned?: boolean): Promise<boolean> {
   const path = settingsPath ?? DEFAULT_SETTINGS_PATH;
-  if (!existsSync(path)) return false;
+  if (!owned || !existsSync(path)) return false;
   const data = await readSettings(path);
   if (!data.env || !(DISABLE_AUTO_MEMORY_KEY in data.env)) return false;
   delete data.env[DISABLE_AUTO_MEMORY_KEY];
