@@ -6,6 +6,13 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
+## 1.3.1 - 2026-12-14
+
+### Fixed
+
+- **`init`, `stamp` and uninstall no longer remove a native auto-memory setting you set yourself.** With memory routing "both", and on uninstall, metalmind deleted `CLAUDE_CODE_DISABLE_AUTO_MEMORY` from `~/.claude/settings.json` whoever had set it. It now records whether it wrote the setting and removes it only then. Installs from before this release have no record, so they keep the setting.
+- **Uninstall no longer removes `teammateMode` from `~/.claude.json`.** metalmind has not written it there since 0.5.5, so any value there is yours.
+
 ## 1.3.0 - 2026-12-12
 
 ### Changed
