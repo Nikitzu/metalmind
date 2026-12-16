@@ -9,6 +9,15 @@ import { answeredWord, JUDGED_FETCH_K, judgeHits } from '../../cli/src/judge/rer
 import { gateDraft } from '../../cli/src/judge/scribe-gate.js';
 import { findOverlappingNotes } from '../../cli/src/scribe/dedup.js';
 
+export function rerankDecision(kept: string[], answered: string): string {
+  return JSON.stringify({ top: kept[0] ?? null, kept: [...kept].sort(), answered });
+}
+
+export function gateDecision(refuse: string | null, supersedes: string[], lines: string[]): string {
+  const verdicts = lines.map((l) => l.replace(/\s*\([^)]*\)\s*$/, '')).sort();
+  return JSON.stringify({ refuse, supersedes: [...supersedes].sort(), verdicts });
+}
+
 export function flipShare(decisions: string[][]): { flipped: number; inputs: number } {
   const judged = decisions.filter((d) => d.length > 1);
   const flipped = judged.filter((d) => d.some((x) => x !== d[0])).length;
@@ -18,6 +27,13 @@ export function flipShare(decisions: string[][]): { flipped: number; inputs: num
 function selfCheck(): void {
   assert.deepEqual(flipShare([['a', 'a'], ['a', 'b'], ['a']]), { flipped: 1, inputs: 2 });
   assert.deepEqual(flipShare([]), { flipped: 0, inputs: 0 });
+  assert.equal(
+    gateDecision(null, [], ['extends a.md (0.63, confidence 0.44)']),
+    gateDecision(null, [], ['extends a.md (0.59, confidence 0.37)']),
+  );
+  assert.notEqual(gateDecision(null, [], ['extends a.md (0.6)']), gateDecision(null, [], []));
+  assert.equal(rerankDecision(['a', 'b', 'c'], 'yes'), rerankDecision(['a', 'c', 'b'], 'yes'));
+  assert.notEqual(rerankDecision(['a', 'b'], 'yes'), rerankDecision(['b', 'a'], 'yes'));
 }
 
 const argv = process.argv.slice(2);
@@ -77,7 +93,7 @@ for (const { query } of queries) {
     if (!out.judged) continue;
     const kept = out.kept === 0 ? [] : out.hits.map((h) => h.file);
     const answered = out.answered === undefined ? '-' : answeredWord(out.answered);
-    seen.push(JSON.stringify({ kept, answered }));
+    seen.push(rerankDecision(kept, answered));
   }
   rerank.push(seen);
 }
@@ -103,7 +119,7 @@ for (const name of learnings) {
       judge: (o) => withUid(o)(),
     });
     if (!out.judged) continue;
-    seen.push(JSON.stringify({ refuse: out.refuse, supersedes: out.supersedes, lines: out.lines }));
+    seen.push(gateDecision(out.refuse, out.supersedes, out.lines));
   }
   gate.push(seen);
 }
