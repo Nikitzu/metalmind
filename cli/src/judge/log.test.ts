@@ -11,6 +11,15 @@ import {
 } from './log.js';
 
 describe('judge log', () => {
+  it('records the answer noul of a tap', () => {
+    const entry = entryFromResult(
+      { command: 'tap', model: 'jev-1.14.0', latency_ms: 200, decision: 'kept 1 of 3' },
+      { answers: { answered: { type: 'noul', noul: 0.12 } } },
+      {},
+    );
+    expect(entry.answers).toEqual([{ id: 'answered', file: undefined, noul: 0.12 }]);
+  });
+
   it('records scores, confidence and files but never text', async () => {
     const entry = entryFromResult(
       {

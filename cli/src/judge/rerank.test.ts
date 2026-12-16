@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  answeredWord,
   excerptForJudge,
   formatJudgedTail,
   judgeHits,
@@ -97,9 +98,56 @@ describe('judgeHits in each mode', () => {
       };
     });
     const res = await judgeHits({ query: 'q', hits, k: 5, judge, mode: 'each' });
-    expect(judge).toHaveBeenCalledTimes(3);
+    expect(judge).toHaveBeenCalledTimes(4);
     expect(res.hits.map((h) => h.file)).toEqual(['B.md']);
-    expect(res.results).toHaveLength(3);
+    expect(res.results).toHaveLength(4);
+  });
+
+  it('asks the answer noul once, over all hits', async () => {
+    const judge = vi.fn(async ({ questions }: { questions: Record<string, unknown> }) => {
+      const id = Object.keys(questions)[0] as string;
+      if (id === 'answered') return { answers: { answered: { type: 'noul' as const, noul: 0.2 } } };
+      return {
+        answers: {
+          [id]: { type: 'score' as const, score: 1.2, probabilities: {}, confidence: 0.9 },
+        },
+      };
+    });
+    const res = await judgeHits({ query: 'q', hits, k: 5, judge, mode: 'each' });
+    const nouls = judge.mock.calls.filter(([o]) => 'answered' in o.questions);
+    expect(nouls).toHaveLength(1);
+    expect(res.answered).toBe(0.2);
+  });
+});
+
+describe('answer noul', () => {
+  it('rides in the batched request and comes back on the result', async () => {
+    const judge = vi.fn(async ({ questions }: { questions: Record<string, { type: string }> }) => {
+      expect(questions.answered?.type).toBe('noul');
+      return {
+        answers: {
+          h0: { type: 'score' as const, score: 1.8, probabilities: {}, confidence: 0.9 },
+          answered: { type: 'noul' as const, noul: 0.91 },
+        },
+      };
+    });
+    const res = await judgeHits({ query: 'q', hits: hits.slice(0, 1), k: 5, judge });
+    expect(judge).toHaveBeenCalledTimes(1);
+    expect(res.answered).toBe(0.91);
+  });
+
+  it('maps the noul to yes, no or unsure at 0.7 and 0.3', () => {
+    expect(answeredWord(0.71)).toBe('yes');
+    expect(answeredWord(0.7)).toBe('unsure');
+    expect(answeredWord(0.3)).toBe('unsure');
+    expect(answeredWord(0.29)).toBe('no');
+  });
+
+  it('prints the answered line under a judged tail, and nothing when unjudged', () => {
+    expect(formatJudgedTail({ kept: 1, total: 3, judged: true, answered: 0.9 })).toBe(
+      'judged: 1 of 3 kept\nanswered: yes',
+    );
+    expect(formatJudgedTail({ kept: 0, total: 3, judged: false, answered: 0.9 })).toBe('');
   });
 });
 
