@@ -26,6 +26,10 @@ The judge needs your own TypeSafe API key. metalmind looks for it in this order 
 
 metalmind never writes the key to its config.
 
+## Did recall answer the question?
+
+Under judged recall results, one more line says whether any hit actually answers the query: `answered: yes`, `answered: no` or `answered: unsure`. Jev answers it in the same request that reorders the hits, so it costs nothing extra. `no` usually means the vault has no note on the question yet, which makes it a good moment to write one.
+
 ## Without a key or a network
 
 Nothing breaks. Recall returns hits in the plain order with one line, `unjudged: no-key` (or `offline`, `timeout`), and note writes go through without the overlap check. Set `METALMIND_JUDGE=0` to skip the judge for one shell.

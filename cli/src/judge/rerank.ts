@@ -8,6 +8,8 @@ export const KEEP_AT = 1.0;
 export const ANSWERS_AT = 1.5;
 // The watcher's default is 5; ten gives the judge a tail to drop.
 export const JUDGED_FETCH_K = 10;
+export const ANSWERED_YES = 0.7;
+export const ANSWERED_NO = 0.3;
 
 type Hit = Record<string, unknown>;
 
@@ -19,6 +21,7 @@ export interface JudgedHits {
   unjudgedLine?: string;
   results: JudgeResult[];
   latency_ms: number;
+  answered?: number;
 }
 
 /** batched: every hit in one request (cheap, answers may see each other);
@@ -92,6 +95,21 @@ export async function excerptForJudge(
   return { file: h.file, ...ctx, heading: h.heading, text };
 }
 
+export const ANSWERED_QUESTION: Question = {
+  type: 'noul',
+  instructions: 'Does any excerpt in state.hits contain an answer to state.query?',
+  criteria: {
+    true: 'at least one excerpt states the fact, decision or number the query asks for',
+    false: 'the excerpts are about the subject but none answers it, or they are off-topic',
+  },
+};
+
+export function answeredWord(noul: number): 'yes' | 'no' | 'unsure' {
+  if (noul > ANSWERED_YES) return 'yes';
+  if (noul < ANSWERED_NO) return 'no';
+  return 'unsure';
+}
+
 function level(score: number): RelevanceLevel {
   if (score >= ANSWERS_AT) return 'answers';
   if (score >= KEEP_AT) return 'related';
@@ -114,18 +132,24 @@ export async function judgeHits(opts: {
   const mode = opts.mode ?? judgeMode();
   const results =
     mode === 'each'
-      ? await Promise.all(
-          excerpts.map((e, i) =>
+      ? await Promise.all([
+          ...excerpts.map((e, i) =>
             opts.judge({
               state: { query: opts.query, hit: e },
-              questions: { [`h${i}`]: relevanceQuestions([e as unknown as Hit], i).h0 as Question },
+              questions: {
+                [`h${i}`]: relevanceQuestions([e as unknown as Hit], i).h0 as Question,
+              },
             }),
           ),
-        )
+          opts.judge({
+            state: { query: opts.query, hits: excerpts },
+            questions: { answered: ANSWERED_QUESTION },
+          }),
+        ])
       : [
           await opts.judge({
             state: { query: opts.query, hits: excerpts },
-            questions: relevanceQuestions(opts.hits),
+            questions: { ...relevanceQuestions(opts.hits), answered: ANSWERED_QUESTION },
           }),
         ];
   const latency_ms = Date.now() - started;
@@ -152,7 +176,12 @@ export async function judgeHits(opts: {
     .filter((s) => s.score >= KEEP_AT)
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((s) => s.hit);
-  const tail = { results, latency_ms };
+  const noul = results.map((r) => r.answers?.answered).find((a) => a?.type === 'noul');
+  const tail = {
+    results,
+    latency_ms,
+    ...(noul?.type === 'noul' ? { answered: noul.noul } : {}),
+  };
   if (kept.length === 0)
     return { hits: fallback, kept: 0, total: opts.hits.length, judged: true, ...tail };
   return {
@@ -164,8 +193,13 @@ export async function judgeHits(opts: {
   };
 }
 
-export function formatJudgedTail(r: Pick<JudgedHits, 'kept' | 'total' | 'judged'>): string {
+export function formatJudgedTail(
+  r: Pick<JudgedHits, 'kept' | 'total' | 'judged' | 'answered'>,
+): string {
   if (!r.judged) return '';
-  if (r.kept === 0) return `judged: 0 of ${r.total} answer this; showing the unjudged top hits`;
-  return `judged: ${r.kept} of ${r.total} kept`;
+  const line =
+    r.kept === 0
+      ? `judged: 0 of ${r.total} answer this; showing the unjudged top hits`
+      : `judged: ${r.kept} of ${r.total} kept`;
+  return r.answered === undefined ? line : `${line}\nanswered: ${answeredWord(r.answered)}`;
 }

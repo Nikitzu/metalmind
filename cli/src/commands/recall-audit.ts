@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { log } from '@clack/prompts';
 import { command } from '../flavor.js';
 import { RECALL_LOG_PATH } from '../install/vault-rag.js';
+import { type JudgeLogEntry, readJudgeLog } from '../judge/log.js';
+import { ANSWERED_NO } from '../judge/rerank.js';
 
 export type Verdict = 'zero-hit' | 'weak' | 'ok' | 'unjudged';
 
@@ -99,6 +101,26 @@ export function weeklyRows(entries: RecallLogEntry[], nowMs: number, days: numbe
   return rows;
 }
 
+export function weeklyUnanswered(
+  entries: JudgeLogEntry[],
+  nowMs: number,
+  days: number,
+): number[] | null {
+  const n = Math.ceil(days / 7);
+  const counts = new Array<number>(n).fill(0);
+  let seen = false;
+  for (const e of entries) {
+    const t = Date.parse(e.ts);
+    const noul = e.answers.find((a) => a.id === 'answered')?.noul;
+    if (e.command !== 'tap' || noul === undefined || t < nowMs - days * DAY_MS) continue;
+    const i = n - 1 - Math.max(0, Math.floor((nowMs - t) / WEEK_MS));
+    if (i < 0) continue;
+    seen = true;
+    if (noul < ANSWERED_NO) counts[i] = (counts[i] ?? 0) + 1;
+  }
+  return seen ? counts : null;
+}
+
 export function topFoundNotes(
   entries: RecallLogEntry[],
   limit: number,
@@ -152,11 +174,14 @@ export async function runRecallAudit(opts: { days?: number }): Promise<void> {
   }
 
   log.step('By week (oldest first)');
-  for (const r of weeklyRows(entries, Date.now(), days)) {
+  const nowMs = Date.now();
+  const unanswered = weeklyUnanswered(await readJudgeLog(), nowMs, days);
+  weeklyRows(entries, nowMs, days).forEach((r, i) => {
+    const extra = unanswered ? `  unanswered ${unanswered[i]}` : '';
     log.info(
-      `${r.start}  queries ${r.queries}  zero ${r.zero}  weak ${r.weak}  unjudged ${r.unjudged}`,
+      `${r.start}  queries ${r.queries}  zero ${r.zero}  weak ${r.weak}  unjudged ${r.unjudged}${extra}`,
     );
-  }
+  });
 
   const top = topFoundNotes(entries, TOP_NOTES);
   if (top.length > 0) {

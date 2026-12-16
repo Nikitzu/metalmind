@@ -10,6 +10,7 @@ import {
   runRecallAudit,
   topFoundNotes,
   weeklyRows,
+  weeklyUnanswered,
 } from './recall-audit.js';
 
 const printed = vi.hoisted(() => [] as string[]);
@@ -147,10 +148,41 @@ describe('topFoundNotes', () => {
   });
 });
 
+describe('weeklyUnanswered', () => {
+  const tapEntry = (ts: string, noul?: number) => ({
+    ts,
+    command: 'tap' as const,
+    model: 'jev',
+    latency_ms: 1,
+    decision: 'kept 1 of 3',
+    answers: noul === undefined ? [] : [{ id: 'answered', noul }],
+  });
+
+  it('counts judged recalls with an answer noul below 0.3, per week', () => {
+    const counts = weeklyUnanswered(
+      [
+        tapEntry(daysAgo(1), 0.1),
+        tapEntry(daysAgo(2), 0.9),
+        tapEntry(daysAgo(9), 0.2),
+        tapEntry(daysAgo(30), 0.0),
+      ],
+      NOW,
+      14,
+    );
+    expect(counts).toEqual([1, 1]);
+  });
+
+  it('is null when no tap entry in the window carries the noul', () => {
+    expect(weeklyUnanswered([tapEntry(daysAgo(1))], NOW, 14)).toBeNull();
+    expect(weeklyUnanswered([], NOW, 14)).toBeNull();
+  });
+});
+
 describe('runRecallAudit', () => {
   let dir: string;
   afterEach(async () => {
     delete process.env.METALMIND_RECALL_LOG_PATH;
+    delete process.env.METALMIND_JUDGE_LOG;
     printed.length = 0;
     await rm(dir, { recursive: true, force: true });
   });
@@ -169,6 +201,7 @@ describe('runRecallAudit', () => {
     ];
     await writeFile(path, lines.map((l) => JSON.stringify(l)).join('\n'));
     process.env.METALMIND_RECALL_LOG_PATH = path;
+    process.env.METALMIND_JUDGE_LOG = join(dir, 'judge-log.jsonl');
 
     await runRecallAudit({ days: 14 });
 
@@ -176,6 +209,34 @@ describe('runRecallAudit', () => {
     expect(weekLines).toHaveLength(2);
     expect(weekLines[0]).toMatch(/queries 1 .*zero 1/);
     expect(weekLines[1]).toMatch(/queries 1 .*zero 0/);
+    expect(weekLines[0]).not.toMatch(/unanswered/);
     expect(printed).toContain('1× Work/x.md');
+  });
+
+  it('adds the unanswered count when the judge log has answer nouls', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'recall-audit-'));
+    const path = join(dir, 'recall-log.ndjson');
+    const judgeLog = join(dir, 'judge-log.jsonl');
+    const ts = new Date(Date.now() - DAY).toISOString();
+    await writeFile(path, JSON.stringify(entry({ ts, confidence: 'high' })));
+    await writeFile(
+      judgeLog,
+      JSON.stringify({
+        ts,
+        command: 'tap',
+        model: 'jev',
+        latency_ms: 1,
+        decision: 'kept 0 of 3',
+        answers: [{ id: 'answered', noul: 0.05 }],
+      }),
+    );
+    process.env.METALMIND_RECALL_LOG_PATH = path;
+    process.env.METALMIND_JUDGE_LOG = judgeLog;
+
+    await runRecallAudit({ days: 14 });
+
+    const weekLines = printed.filter((m) => /^\d{4}-\d{2}-\d{2}/.test(m));
+    expect(weekLines[1]).toMatch(/unanswered 1$/);
+    expect(weekLines[0]).toMatch(/unanswered 0$/);
   });
 });
