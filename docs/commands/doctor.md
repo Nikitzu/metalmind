@@ -24,7 +24,7 @@ metalmind doctor --recall-audit --recall-audit-days 30
 
 Replays the recall log for the last 56 days (or the days you give) and prints:
 
-- one row per week: queries, zero-hit, weak and unjudged counts, oldest first, so you can see whether recall is getting better
+- one row per week: queries, zero-hit, weak and unjudged counts, oldest first, so you can see whether recall is getting better. With the judge on, each row also counts the judged recalls whose `answered:` line said no.
 - the 10 notes recall found most
 - the queries that found nothing or only weak hits, most repeated first. Those are the notes worth writing next.
 
