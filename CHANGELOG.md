@@ -6,6 +6,13 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
+## 1.4.0 - 2026-12-17
+
+### Added
+
+- **Recall says whether it answered the question.** With the judge on, Jev also checks whether any hit answers the query, in the same request that reorders them, and `tap` prints `answered: yes`, `no` or `unsure` under the results. `doctor --recall-audit` adds a weekly count of judged recalls that went unanswered.
+- **A consistency bench for the judges.** `bench/judge-consistency` asks the rerank judge and the note-write gate the same question several times and counts how often the decision changes. It needs no answer key.
+
 ## 1.3.1 - 2026-12-14
 
 ### Fixed
