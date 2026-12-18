@@ -8,13 +8,21 @@ group: Going further
 
 > What's being worked on, what's next, and what isn't planned. Updated at each release.
 >
-> **Last updated:** 2026-12-11 · **Current release:** v1.1.0
+> **Last updated:** 2026-12-18 · **Current release:** v1.4.0
 
 metalmind is maintained by one person. This page exists so that's a known
 quantity rather than a guess: you can see what's coming, what's stalled, and
 what has been ruled out.
 
-## Shipped since the last update (v0.25.2 to v1.1.0)
+## Shipped since the last update (v1.1.0 to v1.4.0)
+
+- **Recall says whether it answered (1.4.0).** With the judge on, recall ends with `answered: yes`, `no` or `unsure`, from the same request that reorders the hits, and the recall audit counts unanswered recalls per week. A consistency bench measures how often each judge changes its mind when asked again.
+- **Recall health over time (1.3.0).** `doctor --recall-audit` shows one row per week and the notes recall finds most, and judges a weak recall by the engine's calibrated confidence instead of a score cut-off that hybrid scores never reached. See [doctor](commands/doctor.md).
+- **Recall protection for shared machines (1.3.0).** `doctor --recall-token on` makes the recall endpoint require the token, and the setting survives `stamp` and upgrades.
+- **metalmind removes only what it wrote (1.3.0, 1.3.1).** `init`, `stamp` and uninstall no longer remove agent-team, auto-memory or `teammateMode` settings you set yourself.
+- **Installs without Claude Code, and upgrades that roll back (1.2.0).** `init` works with only Codex, only Cursor, or no agent host. An engine upgrade builds beside the working engine and puts it back if any step fails.
+
+## Shipped from v0.25.2 to v1.1.0
 
 - **Compaction capture (1.1.0), off by default.** When Claude Code compacts a conversation, the decisions made in it wait outside the vault until you keep or drop each one with `metalmind capture`. See [capture](commands/capture.md).
 - **1.0: the engine comes from PyPI (1.0.0).** metalmind installs `metamind-vault-rag` into its own environment at `~/.metalmind/engine` instead of bundling a copy, and moves existing installs over on upgrade. The cross-encoder `[rerank]` tier is gone, the supported platforms are stated (Apple Silicon and Linux; not Intel Macs or native Windows), agent teams are marked experimental, and every command has a doc page.
@@ -28,7 +36,7 @@ what has been ruled out.
 
 ## Track record
 
-104 releases since 2026-04-20. `CHANGELOG.md` carries the reasoning for each
+108 releases since 2026-04-20. `CHANGELOG.md` carries the reasoning for each
 one, not just the diff. Every performance claim traces to a harness in
 `bench/` you can run yourself.
 
@@ -43,7 +51,6 @@ plain hybrid retrieval.
 
 - **Temporal recall.** Validity windows and `--as-of`, so a note can answer "what was true when this was written". Deferred in 0.12.0 until supersede chains exist in real use.
 - **Session metrics.** An explicit `session end --summary-stdin` step; `/save` currently calls `daily add` directly.
-- **Vault metrics.** Recall health over time rather than per query.
 - **Scheduled ingest.** Auto-memory ingest on a timer instead of by hand.
 - **Linux desktop parity.** `notify` and `routine install eod` are macOS-only; Linux needs systemd and notify-send adapters.
 
