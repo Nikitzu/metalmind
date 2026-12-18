@@ -73,14 +73,23 @@ async function checkVersionSync(repoRoot: string): Promise<CheckResult> {
 }
 
 export function findVersionClaimDrift(text: string, pkgVersion: string): string[] {
-  const claims = [...text.matchAll(/current release `(v\d+\.\d+\.\d+)`/g)].map((m) => m[1] ?? '');
+  const claims = [
+    ...text.matchAll(
+      /current release `(v\d+\.\d+\.\d+)`|\*\*Current release:\*\* (v\d+\.\d+\.\d+)/g,
+    ),
+  ].map((m) => m[1] ?? m[2] ?? '');
   return claims.filter((claimed) => claimed !== `v${pkgVersion}`);
 }
 
 async function checkDocsVersionDrift(repoRoot: string): Promise<CheckResult> {
   const pkgRaw = await readFile(join(repoRoot, 'cli', 'package.json'), 'utf8');
   const pkgVersion = (JSON.parse(pkgRaw) as { version: string }).version;
-  const files = ['README.md', join('docs', 'architecture.md'), join('docs', 'cookbook.md')];
+  const files = [
+    'README.md',
+    join('docs', 'architecture.md'),
+    join('docs', 'cookbook.md'),
+    join('docs', 'roadmap.md'),
+  ];
   const stale: string[] = [];
   for (const rel of files) {
     const text = await readFile(join(repoRoot, rel), 'utf8').catch(() => '');
@@ -97,6 +106,32 @@ async function checkDocsVersionDrift(repoRoot: string): Promise<CheckResult> {
         : `stale claim(s): ${stale.join(', ')} - expected v${pkgVersion}`,
   };
 }
+
+export function latestChangelogVersion(text: string): string | null {
+  return /^## (\d+\.\d+\.\d+)\b/m.exec(text)?.[1] ?? null;
+}
+
+async function checkChangelog(repoRoot: string): Promise<CheckResult> {
+  const pkgRaw = await readFile(join(repoRoot, 'cli', 'package.json'), 'utf8');
+  const pkgVersion = (JSON.parse(pkgRaw) as { version: string }).version;
+  const latest = latestChangelogVersion(
+    await readFile(join(repoRoot, 'CHANGELOG.md'), 'utf8').catch(() => ''),
+  );
+  return {
+    name: 'CHANGELOG has an entry for this version',
+    ok: latest === pkgVersion,
+    detail:
+      latest === pkgVersion
+        ? `latest entry ${latest}`
+        : `latest entry ${latest ?? 'none'} - add ## ${pkgVersion} before tagging`,
+  };
+}
+
+export const MANUAL_CHECKLIST = [
+  'docs/commands/: every command whose behaviour changed has its page updated',
+  'docs/roadmap.md: Shipped, Now and Next match what this release ships',
+  'site: the tools site note says this version after the release is published',
+];
 
 async function checkTests(repoRoot: string): Promise<CheckResult> {
   const { code, stderr } = await run('pnpm', ['--filter', 'metalmind', 'test'], repoRoot);
@@ -179,6 +214,7 @@ export async function releaseCheck(
   checks.push(await checkBranch(repoRoot));
   checks.push(await checkVersionSync(repoRoot));
   checks.push(await checkDocsVersionDrift(repoRoot));
+  checks.push(await checkChangelog(repoRoot));
   if (!opts.skipBuild) checks.push(await checkBuild(repoRoot));
   if (!opts.skipTests) checks.push(await checkTests(repoRoot));
   checks.push(await checkDoctor());
@@ -191,5 +227,7 @@ export async function releaseCheck(
     log[c.ok ? 'info' : 'error'](`${mark} ${c.name} - ${c.detail}`);
   }
   log.info(`${pass}/${checks.length} checks passed`);
+  log.step('Check by hand before tagging');
+  for (const item of MANUAL_CHECKLIST) log.info(`- ${item}`);
   if (fail > 0) process.exitCode = 1;
 }
