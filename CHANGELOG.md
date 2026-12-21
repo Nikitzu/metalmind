@@ -6,6 +6,18 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
+## 1.5.0 - 2026-12-21
+
+### Added
+
+- **Recall as of a day.** `tap copper "<q>" --as-of 2026-04-22` (and `recall --as-of`) answers with what the vault held that day: notes created later are left out, a note superseded after that day ranks as current, and one superseded on or before it keeps its penalty and its pointer. Validity comes from `created:` and `superseded_at:`, so no note needs new fields. Needs engine 1.2.0, which `stamp` installs; an older engine refuses the flag instead of answering as of today.
+- **`metalmind consolidate`.** Lists notes that say the same thing and notes that cite files moved in a registered repository, and applies one proposal at a time after you confirm: a merge appends the donor's unique sections to the keeper and supersedes the donor. It never deletes and never syncs. Duplicate detection needs the judge; without it only supersede-chain gaps and moved files are listed.
+- **Judged numbers on third-party data.** `bench/longmemeval` and `bench/adversarial-v0` take `--judge` and `--repeats`, and record the judge model, date and commit with the results.
+
+### Fixed
+
+- The engine no longer leaves a `:memory:.ses` file in the working directory (ONNX Runtime telemetry is switched off).
+
 ## 1.4.0 - 2026-12-17
 
 ### Added
