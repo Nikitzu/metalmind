@@ -7,6 +7,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBuildUnderTest } from '../lib/build-guard.mjs';
+import { answeredSplit, commitOf, makeJudge, spread } from '../lib/judge-pass.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE = join(homedir(), '.cache', 'metalmind-bench', 'longmemeval');
@@ -33,6 +34,8 @@ function parseArgs(argv) {
     anyBuild: false,
     keepIndex: false,
     reuseIndex: false,
+    judge: false,
+    repeats: 1,
   };
   for (let i = 2; i < argv.length; i += 1) {
     if (argv[i] === '--oracle') args.oracle = true;
@@ -44,6 +47,8 @@ function parseArgs(argv) {
     else if (argv[i] === '--index-hours') args.indexHours = Number(argv[++i]);
     else if (argv[i] === '--rerank') args.rerank = true;
     else if (argv[i] === '--any-build') args.anyBuild = true;
+    else if (argv[i] === '--judge') args.judge = true;
+    else if (argv[i] === '--repeats') args.repeats = Math.max(1, Number(argv[++i]));
   }
   if (args.reuseIndex) args.keepIndex = true;
   return args;
@@ -93,12 +98,12 @@ async function waitForHttp(endpoint, timeoutMs) {
   return false;
 }
 
-async function searchOnce(endpoint, query, rerank = false) {
+async function searchOnce(endpoint, query, rerank = false, k = K) {
   const t0 = performance.now();
   const res = await fetch(`${endpoint}/search`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, k: K, rerank }),
+    body: JSON.stringify({ query, k, rerank }),
   });
   const json = await res.json();
   return { hits: json.hits ?? [], elapsedMs: performance.now() - t0 };
@@ -424,10 +429,33 @@ async function main() {
   const abstentionQ = [];
   const answerableRr = [];
   const abstentionRr = [];
+  const judge = args.judge ? await makeJudge() : null;
+  const judgedRuns = Array.from({ length: judge ? args.repeats : 0 }, () => []);
   let done = 0;
   for (const q of questions) {
+    const judgedFetch = judge ? await searchOnce(endpoint, q.query, false, judge.fetchK) : null;
+    if (judge) {
+      for (const run of judgedRuns) {
+        const j = await judge.run(q.query, judgedFetch.hits, (file) =>
+          readFile(join(vault, file), 'utf8'),
+        );
+        run.push({
+          id: q.id,
+          type: q.type,
+          abstention: q.abstention,
+          hasEvidence: !q.abstention,
+          rank: q.abstention ? null : hitRank(j.hits, q.expected),
+          ndcg: q.abstention ? 0 : ndcgAt(j.hits, q.expected, K),
+          judged: j.judged,
+          answered: j.answered,
+        });
+      }
+    }
     for (const rerank of args.rerank ? [false, true] : [false]) {
-      const { hits, elapsedMs } = await searchOnce(endpoint, q.query, rerank);
+      const { hits, elapsedMs } =
+        judge && !rerank
+          ? { hits: judgedFetch.hits.slice(0, K), elapsedMs: judgedFetch.elapsedMs }
+          : await searchOnce(endpoint, q.query, rerank);
       const record = {
         id: q.id,
         type: q.type,
@@ -488,16 +516,71 @@ async function main() {
     indexElapsedSec,
     reusedIndex: args.reuseIndex,
   };
-  await mkdir(RESULTS_DIR, { recursive: true });
+  const outDir = judge ? join(RESULTS_DIR, 'judged') : RESULTS_DIR;
+  await mkdir(outDir, { recursive: true });
   const stamp = meta.timestamp.replace(/[:.]/g, '-');
-  const md = renderMd({ meta, byType: summaryByType, overall, abstention, signals, rerankResults });
+  let md = renderMd({ meta, byType: summaryByType, overall, abstention, signals, rerankResults });
+  const judgedSummaries = judgedRuns.map((run) => ({
+    byType: byTypeSummary(run.filter((r) => !r.abstention)),
+    overall: summarizeAnswerable(run.filter((r) => !r.abstention)),
+    unjudged: run.filter((r) => !r.judged).length,
+    answered: answeredSplit(run),
+  }));
+  if (judge) {
+    const jl = ['', '## Judged', '', `- judge model: ${judge.model}`, `- date: ${meta.timestamp}`];
+    jl.push(`- metalmind commit: ${commitOf(HERE)}`);
+    if (judge.off) jl.push('- unjudged: judge switched off');
+    jl.push(`- repeats: ${judgedRuns.length}`, '');
+    judgedSummaries.forEach((s, i) => {
+      renderTable(jl, s.byType, s.overall, `Judged run ${i + 1} (${s.unjudged} unjudged)`);
+      jl.push('', `Answered check, run ${i + 1}:`);
+      for (const [group, c] of Object.entries(s.answered)) {
+        jl.push(`- ${group}: yes ${c.yes}, no ${c.no}, unsure ${c.unsure}, none ${c.none}`);
+      }
+      jl.push('');
+    });
+    if (judgedSummaries.length > 1) {
+      jl.push('Spread across judged runs (lowest to highest):');
+      for (const m of ['hitAt1', 'hitAt3', 'hitAt5', 'mrr', 'ndcgAt5']) {
+        const s = spread(judgedSummaries.map((x) => x.overall[m]));
+        jl.push(`- ${m}: ${s ? `${s.min.toFixed(3)} to ${s.max.toFixed(3)}` : '-'}`);
+      }
+    } else {
+      jl.push(
+        'One judged run: a single run can move by a few questions per category (see bench/judge-consistency).',
+      );
+    }
+    md += `${jl.join('\n')}\n`;
+  }
+  const payload = {
+    meta,
+    summaryByType,
+    overall,
+    abstention,
+    signals,
+    rerankResults,
+    answerable,
+    abstentionQ,
+    answerableRr,
+    abstentionRr,
+  };
+  if (judge) {
+    payload.judge = {
+      model: judge.model,
+      date: meta.timestamp,
+      commit: commitOf(HERE),
+      repeats: judgedRuns.length,
+    };
+    payload.judgedRuns = judgedRuns;
+    payload.judgedSummaries = judgedSummaries;
+  }
   await writeFile(
-    join(RESULTS_DIR, `longmemeval-${stamp}.json`),
-    `${JSON.stringify({ meta, summaryByType, overall, abstention, signals, rerankResults, answerable, abstentionQ, answerableRr, abstentionRr }, null, 2)}\n`,
+    join(outDir, `longmemeval-${stamp}.json`),
+    `${JSON.stringify(payload, null, 2)}\n`,
   );
-  await writeFile(join(RESULTS_DIR, `longmemeval-${stamp}.md`), md);
+  await writeFile(join(outDir, `longmemeval-${stamp}.md`), md);
   process.stdout.write(`\n${md}`);
-  process.stdout.write(`wrote ${join(RESULTS_DIR, `longmemeval-${stamp}.md`)}\n`);
+  process.stdout.write(`wrote ${join(outDir, `longmemeval-${stamp}.md`)}\n`);
 }
 
 main().catch(async (err) => {
