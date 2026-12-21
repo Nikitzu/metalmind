@@ -1,9 +1,12 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { frontmatterList, frontmatterString, parseFrontmatter } from '../scribe/frontmatter.js';
+import { kindFromFolder } from '../scribe/scribe.js';
 
 const WIKILINK = /\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]/g;
 const SKIP_TOP = new Set(['Archive', 'Daily', 'node_modules']);
+const PAIR_SKIP_TOP = new Set(['Archive', 'Daily', 'Personal', 'node_modules']);
+const PAIR_SKIP_FILES = new Set(['CLAUDE.md', 'AGENTS.md']);
 
 export interface LiveNote {
   relPath: string;
@@ -116,8 +119,30 @@ export function pairable(notes: LiveNote[]): LiveNote[] {
   return notes.filter((n) => n.status !== 'superseded' && n.status !== 'archived');
 }
 
+export function pairingKind(note: LiveNote): string | null {
+  if (note.kind) return note.kind.toLowerCase();
+  return kindFromFolder(note.relPath);
+}
+
+export function pairingNotes(notes: LiveNote[]): LiveNote[] {
+  return pairable(notes).filter((n) => {
+    const top = n.relPath.split('/')[0] ?? '';
+    if (PAIR_SKIP_TOP.has(top)) return false;
+    if (n.relPath.startsWith('Work/MOCs/')) return false;
+    if (PAIR_SKIP_FILES.has(n.relPath)) return false;
+    const kind = pairingKind(n);
+    return kind !== null && kind !== 'moc' && kind !== 'personal' && kind !== 'daily';
+  });
+}
+
+export function samePairKind(a: LiveNote, b: LiveNote): boolean {
+  const ka = pairingKind(a);
+  const kb = pairingKind(b);
+  return ka !== null && ka === kb;
+}
+
 export function titlePairs(notes: LiveNote[]): Array<{ a: LiveNote; b: LiveNote; title: string }> {
-  const live = pairable(notes);
+  const live = pairingNotes(notes);
   const byTitle = new Map<string, LiveNote[]>();
   for (const n of live) {
     const key = normalizeTitle(n.title);
@@ -132,7 +157,7 @@ export function titlePairs(notes: LiveNote[]): Array<{ a: LiveNote; b: LiveNote;
       for (let j = i + 1; j < group.length; j++) {
         const a = group[i];
         const b = group[j];
-        if (a && b) pairs.push({ a, b, title });
+        if (a && b && samePairKind(a, b)) pairs.push({ a, b, title });
       }
     }
   }

@@ -20,6 +20,19 @@ afterEach(async () => {
   await rm(repo, { recursive: true, force: true });
 });
 
+const supersedeJudge = async () => ({
+  answers: {
+    c0: { type: 'score' as const, score: 0.8, confidence: 0.9, probabilities: {} },
+    s0: { type: 'noul' as const, noul: 0.85 },
+  },
+});
+
+const judgedDeps = {
+  search: async () => [] as Array<{ file: string; score: number }>,
+  judgeEnabled: true,
+  judge: supersedeJudge,
+};
+
 async function snapshot(dir: string): Promise<string> {
   const names = (await readdir(dir, { recursive: true })).sort();
   const parts: string[] = [];
@@ -49,7 +62,7 @@ describe('runConsolidate list', () => {
       'two',
     );
     const before = await snapshot(vault);
-    const res = await runConsolidate('list', {}, { vaultRoot: vault, search: async () => [] });
+    const res = await runConsolidate('list', {}, { vaultRoot: vault, ...judgedDeps });
     expect(res.code).toBe(0);
     expect(res.out).toMatch(/supersede|merge/);
     expect(await snapshot(vault)).toBe(before);
@@ -68,18 +81,64 @@ describe('runConsolidate list', () => {
       { title: 'Same Title', status: 'active', updated: '2026-06-01' },
       'two',
     );
-    const res = await runConsolidate('list', {}, { vaultRoot: vault, search: async () => null });
+    const res = await runConsolidate(
+      'list',
+      {},
+      { vaultRoot: vault, ...judgedDeps, search: async () => null },
+    );
     expect(res.out).toMatch(/search was skipped/i);
     expect(res.out).toMatch(/Same Title|supersede|merge/);
   });
 
-  it('completes when the judge is off', async () => {
+  it('lists only gap, cycle, and stale findings when the judge is off', async () => {
+    await writeNote(
+      vault,
+      'Learnings/a.md',
+      { title: 'Same Title', status: 'active', updated: '2026-01-01' },
+      'one',
+    );
+    await writeNote(
+      vault,
+      'Learnings/b.md',
+      { title: 'Same Title', status: 'active', updated: '2026-06-01' },
+      'two',
+    );
     const res = await runConsolidate(
       'list',
       { noJudge: true },
       { vaultRoot: vault, search: async () => [], judgeEnabled: false },
     );
     expect(res.code).toBe(0);
+    expect(res.out).toMatch(/duplicate detection needs the judge/i);
+    expect(res.out).not.toMatch(/\b(merge|supersede)\b/);
+  });
+
+  it('lists only gap, cycle, and stale findings when the judge is unavailable', async () => {
+    await writeNote(
+      vault,
+      'Learnings/a.md',
+      { title: 'Same Title', status: 'active', updated: '2026-01-01' },
+      'one',
+    );
+    await writeNote(
+      vault,
+      'Learnings/b.md',
+      { title: 'Same Title', status: 'active', updated: '2026-06-01' },
+      'two',
+    );
+    const res = await runConsolidate(
+      'list',
+      {},
+      {
+        vaultRoot: vault,
+        search: async () => [],
+        judgeEnabled: true,
+        judge: async () => ({ answers: null, unjudged: 'no-key' }),
+      },
+    );
+    expect(res.code).toBe(0);
+    expect(res.out).toMatch(/duplicate detection needs the judge/i);
+    expect(res.out).not.toMatch(/\b(merge|supersede)\b/);
   });
 
   it('prints at most 25 proposals and the remaining count', async () => {
@@ -97,7 +156,7 @@ describe('runConsolidate list', () => {
         'b',
       );
     }
-    const res = await runConsolidate('list', {}, { vaultRoot: vault, search: async () => [] });
+    const res = await runConsolidate('list', {}, { vaultRoot: vault, ...judgedDeps });
     const ids = res.out.match(/\b[0-9a-f]{8}\b/g) ?? [];
     expect(ids.length).toBeLessThanOrEqual(25);
     expect(res.out).toMatch(/1 more|remaining/i);
@@ -105,7 +164,7 @@ describe('runConsolidate list', () => {
 
   it('does not call sync', async () => {
     const sync = vi.fn();
-    await runConsolidate('list', {}, { vaultRoot: vault, search: async () => [], sync });
+    await runConsolidate('list', {}, { vaultRoot: vault, ...judgedDeps, sync });
     expect(sync).not.toHaveBeenCalled();
   });
 
@@ -132,7 +191,7 @@ describe('runConsolidate list', () => {
     const res = await runConsolidate(
       'list',
       {},
-      { vaultRoot: vault, search: async () => [], groups: { g: { repos: [repo] } } },
+      { vaultRoot: vault, ...judgedDeps, groups: { g: { repos: [repo] } } },
     );
     const kinds = [...res.out.matchAll(/^[0-9a-f]{8} {2}(\w+)/gm)].map((m) => m[1]);
     expect(kinds[0]).toBe('supersede');
@@ -159,7 +218,7 @@ describe('runConsolidate show and approve', () => {
     const listed = await runConsolidate(
       'list',
       { json: true },
-      { vaultRoot: vault, search: async () => [] },
+      { vaultRoot: vault, ...judgedDeps },
     );
     const proposals = JSON.parse(listed.out) as Array<{ id: string }>;
     return proposals[0]?.id ?? '';
@@ -168,7 +227,7 @@ describe('runConsolidate show and approve', () => {
   it('show prints one proposal and writes nothing', async () => {
     const id = await pairVault();
     const before = await snapshot(vault);
-    const res = await runConsolidate('show', { id }, { vaultRoot: vault, search: async () => [] });
+    const res = await runConsolidate('show', { id }, { vaultRoot: vault, ...judgedDeps });
     expect(res.code).toBe(0);
     expect(res.out).toContain(id);
     expect(await snapshot(vault)).toBe(before);
@@ -180,7 +239,7 @@ describe('runConsolidate show and approve', () => {
     const res = await runConsolidate(
       'approve',
       { id, dryRun: true },
-      { vaultRoot: vault, search: async () => [] },
+      { vaultRoot: vault, ...judgedDeps },
     );
     expect(res.out).toMatch(/supersede/);
     expect(await snapshot(vault)).toBe(before);
@@ -192,7 +251,7 @@ describe('runConsolidate show and approve', () => {
     const res = await runConsolidate(
       'approve',
       { id },
-      { vaultRoot: vault, search: async () => [], isTTY: false },
+      { vaultRoot: vault, ...judgedDeps, isTTY: false },
     );
     expect(res.code).not.toBe(0);
     expect(await snapshot(vault)).toBe(before);
@@ -203,7 +262,7 @@ describe('runConsolidate show and approve', () => {
     const res = await runConsolidate(
       'approve',
       { id, yes: true },
-      { vaultRoot: vault, search: async () => [], isTTY: false },
+      { vaultRoot: vault, ...judgedDeps, isTTY: false },
     );
     expect(res.code).toBe(0);
     const a = await readFile(join(vault, 'Learnings/a.md'), 'utf8');
@@ -216,14 +275,14 @@ describe('runConsolidate show and approve', () => {
     const declined = await runConsolidate(
       'approve',
       { id },
-      { vaultRoot: vault, search: async () => [], isTTY: true, confirm: async () => false },
+      { vaultRoot: vault, ...judgedDeps, isTTY: true, confirm: async () => false },
     );
     expect(declined.code).not.toBe(0);
     expect(await snapshot(vault)).toBe(before);
     const accepted = await runConsolidate(
       'approve',
       { id },
-      { vaultRoot: vault, search: async () => [], isTTY: true, confirm: async () => true },
+      { vaultRoot: vault, ...judgedDeps, isTTY: true, confirm: async () => true },
     );
     expect(accepted.code).toBe(0);
     const a = await readFile(join(vault, 'Learnings/a.md'), 'utf8');

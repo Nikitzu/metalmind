@@ -43,10 +43,6 @@ function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
-function unjudgedKind(keep: LiveNote, drop: LiveNote): 'merge' | 'supersede' {
-  return (keep.updated ?? '') !== (drop.updated ?? '') ? 'supersede' : 'merge';
-}
-
 function mergeCommands(keep: string, drop: string): string[] {
   return [command(`scribe update ${keep}`), command(`scribe supersede ${drop} ${keep}`)];
 }
@@ -101,55 +97,51 @@ export async function propose(opts: {
   let unjudged: string | undefined;
   let judgedCount = 0;
 
-  for (const c of ranked) {
-    const keep = pickSurvivor(c.a, c.b, links);
-    const drop = keep.relPath === c.a.relPath ? c.b : c.a;
-    let kind: 'merge' | 'supersede' | null = unjudgedKind(keep, drop);
-
-    if (opts.judged && opts.judge) {
-      if (judgedCount >= JUDGE_PAIR_CAP) {
-        kind = unjudgedKind(keep, drop);
-      } else {
-        judgedCount += 1;
-        const older = (drop.updated ?? '') <= (keep.updated ?? '') ? drop : keep;
-        const newer = older.relPath === drop.relPath ? keep : drop;
-        const candidatesCtx = [{ ...noteContext(newer.raw, newer.relPath), file: newer.relPath }];
-        const draft = noteContext(older.raw, older.relPath);
-        const res = await opts.judge({
-          state: { draft, candidates: candidatesCtx },
-          questions: coverageQuestions(candidatesCtx),
-        });
-        if (!res.answers) {
-          unjudged = res.unjudged ?? 'offline';
-          kind = unjudgedKind(keep, drop);
-        } else {
-          const cov = res.answers.c0;
-          const nou = res.answers.s0;
-          const score = cov && cov.type === 'score' ? cov.score : 0;
-          const confidence = cov && cov.type === 'score' ? cov.confidence : 0;
-          const noul = nou && nou.type === 'noul' ? nou.noul : 0;
-          if (score < EXTENDS_AT) continue;
-          if (score >= REFUSE_AT && confidence >= REFUSE_CONFIDENCE) kind = 'merge';
-          else if (noul >= SUPERSEDES_AT) kind = 'supersede';
-          else continue;
-        }
+  if (opts.judged && opts.judge) {
+    for (const c of ranked) {
+      if (judgedCount >= JUDGE_PAIR_CAP) break;
+      const keep = pickSurvivor(c.a, c.b, links);
+      const drop = keep.relPath === c.a.relPath ? c.b : c.a;
+      judgedCount += 1;
+      const older = (drop.updated ?? '') <= (keep.updated ?? '') ? drop : keep;
+      const newer = older.relPath === drop.relPath ? keep : drop;
+      const candidatesCtx = [{ ...noteContext(newer.raw, newer.relPath), file: newer.relPath }];
+      const draft = noteContext(older.raw, older.relPath);
+      const res = await opts.judge({
+        state: { draft, candidates: candidatesCtx },
+        questions: coverageQuestions(candidatesCtx),
+      });
+      if (!res.answers) {
+        unjudged = res.unjudged ?? 'offline';
+        proposals.length = 0;
+        break;
       }
+      const cov = res.answers.c0;
+      const nou = res.answers.s0;
+      const score = cov && cov.type === 'score' ? cov.score : 0;
+      const confidence = cov && cov.type === 'score' ? cov.confidence : 0;
+      const noul = nou && nou.type === 'noul' ? nou.noul : 0;
+      if (score < EXTENDS_AT) continue;
+      let kind: 'merge' | 'supersede' | null = null;
+      if (score >= REFUSE_AT && confidence >= REFUSE_CONFIDENCE) kind = 'merge';
+      else if (noul >= SUPERSEDES_AT) kind = 'supersede';
+      if (!kind) continue;
+      const paths = [keep.relPath, drop.relPath];
+      proposals.push({
+        id: proposalId(kind, paths),
+        kind,
+        keep: keep.relPath,
+        drop: drop.relPath,
+        evidence: c.evidence,
+        commands:
+          kind === 'merge'
+            ? mergeCommands(keep.relPath, drop.relPath)
+            : supersedeCommands(drop.relPath, keep.relPath),
+        apply: true,
+      });
     }
-
-    if (!kind) continue;
-    const paths = [keep.relPath, drop.relPath];
-    proposals.push({
-      id: proposalId(kind, paths),
-      kind,
-      keep: keep.relPath,
-      drop: drop.relPath,
-      evidence: c.evidence,
-      commands:
-        kind === 'merge'
-          ? mergeCommands(keep.relPath, drop.relPath)
-          : supersedeCommands(drop.relPath, keep.relPath),
-      apply: true,
-    });
+  } else if (opts.judged) {
+    unjudged = 'offline';
   }
 
   for (const g of opts.gaps) {

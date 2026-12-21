@@ -1,10 +1,9 @@
 import { recallAuthHeaders } from '../backends/recall-token.js';
-import type { LiveNote } from './scan.js';
+import { type LiveNote, samePairKind } from './scan.js';
 
 export const SEARCH_K = 8;
 export const QUERY_CHARS = 800;
-export const CUT_UNJUDGED = 0.8;
-export const CUT_JUDGED = 0.6;
+export const CUT_JUDGED = 0.85;
 const DEFAULT_HTTP_ENDPOINT = 'http://127.0.0.1:17317';
 const SEARCH_TIMEOUT_MS = 2_500;
 
@@ -62,8 +61,8 @@ export async function searchPairs(opts: {
   judged: boolean;
   search: SearchFn;
 }): Promise<{ pairs: Pair[]; skipped: boolean }> {
-  const cut = opts.judged ? CUT_JUDGED : CUT_UNJUDGED;
-  const live = new Set(opts.notes.map((n) => n.relPath));
+  const cut = CUT_JUDGED;
+  const byPath = new Map(opts.notes.map((n) => [n.relPath, n]));
   const byKey = new Map<string, Pair>();
   for (const note of opts.notes) {
     const query = noteQuery(note);
@@ -72,7 +71,9 @@ export async function searchPairs(opts: {
     if (hits === null) return { pairs: [], skipped: true };
     for (const hit of hits) {
       if (hit.file === note.relPath) continue;
-      if (!live.has(hit.file)) continue;
+      const other = byPath.get(hit.file);
+      if (!other) continue;
+      if (!samePairKind(note, other)) continue;
       if (hit.score < cut) continue;
       const [a, b] = canon(note.relPath, hit.file);
       const key = `${a}|${b}`;

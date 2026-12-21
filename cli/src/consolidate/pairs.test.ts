@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CUT_JUDGED, CUT_UNJUDGED, httpSearch, searchPairs } from './pairs.js';
+import { CUT_JUDGED, httpSearch, searchPairs } from './pairs.js';
 import type { LiveNote } from './scan.js';
 
 function note(stem: string, title = stem): LiveNote {
@@ -50,7 +50,7 @@ describe('searchPairs', () => {
   it('posts semantic-only search once per note with k 8 and an 800-char query', async () => {
     const search = vi.fn(async (_query: string) => []);
     const notes = [note('a'), note('b')];
-    await searchPairs({ notes, judged: false, search });
+    await searchPairs({ notes, judged: true, search });
     expect(search).toHaveBeenCalledTimes(2);
     const first = search.mock.calls[0]?.[0] ?? '';
     expect(first.startsWith('a\n')).toBe(true);
@@ -68,30 +68,31 @@ describe('searchPairs', () => {
       }
       return [{ file: 'Learnings/b.md', score: 0.99 }];
     });
-    const { pairs } = await searchPairs({ notes, judged: false, search });
+    const { pairs } = await searchPairs({ notes, judged: true, search });
     expect(pairs).toHaveLength(1);
     expect(pairs[0]?.score).toBe(0.91);
   });
 
-  it('keeps cosine at least 0.80 when the judge is off', async () => {
+  it('keeps cosine at least 0.85 for judged pairs', async () => {
+    expect(CUT_JUDGED).toBe(0.85);
     const notes = [note('a'), note('b')];
-    const search = vi.fn(async () => [{ file: 'Learnings/b.md', score: CUT_UNJUDGED - 0.01 }]);
-    const low = await searchPairs({ notes, judged: false, search });
+    const search = vi.fn(async () => [{ file: 'Learnings/b.md', score: 0.84 }]);
+    const low = await searchPairs({ notes, judged: true, search });
     expect(low.pairs).toEqual([]);
     const searchHi = vi.fn(async (query: string) =>
-      query.startsWith('a\n') ? [{ file: 'Learnings/b.md', score: CUT_UNJUDGED }] : [],
+      query.startsWith('a\n') ? [{ file: 'Learnings/b.md', score: 0.85 }] : [],
     );
-    const hi = await searchPairs({ notes, judged: false, search: searchHi });
+    const hi = await searchPairs({ notes, judged: true, search: searchHi });
     expect(hi.pairs).toHaveLength(1);
   });
 
-  it('keeps cosine at least 0.60 when the judge will run', async () => {
-    const notes = [note('a'), note('b')];
+  it('does not pair notes of different kinds', async () => {
+    const notes = [note('a'), { ...note('b'), relPath: 'Work/b.md', kind: 'work' }];
     const search = vi.fn(async (query: string) =>
-      query.startsWith('a\n') ? [{ file: 'Learnings/b.md', score: CUT_JUDGED }] : [],
+      query.startsWith('a\n') ? [{ file: 'Work/b.md', score: 0.99 }] : [],
     );
     const { pairs } = await searchPairs({ notes, judged: true, search });
-    expect(pairs).toHaveLength(1);
+    expect(pairs).toEqual([]);
   });
 
   it('stores one pair when A hits B and B hits A', async () => {
@@ -100,7 +101,7 @@ describe('searchPairs', () => {
       if (query.startsWith('a\n')) return [{ file: 'Learnings/b.md', score: 0.9 }];
       return [{ file: 'Learnings/a.md', score: 0.88 }];
     });
-    const { pairs } = await searchPairs({ notes, judged: false, search });
+    const { pairs } = await searchPairs({ notes, judged: true, search });
     expect(pairs).toHaveLength(1);
   });
 
@@ -108,7 +109,7 @@ describe('searchPairs', () => {
     const search = vi.fn(async () => null);
     const { pairs, skipped } = await searchPairs({
       notes: [note('a')],
-      judged: false,
+      judged: true,
       search,
     });
     expect(skipped).toBe(true);

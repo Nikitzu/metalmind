@@ -4,7 +4,14 @@ import { readConfig } from '../config.js';
 import { applyProposal } from '../consolidate/apply.js';
 import { httpSearch, type SearchFn, searchPairs } from '../consolidate/pairs.js';
 import { LIST_CAP, type Proposal, propose } from '../consolidate/propose.js';
-import { pairable, scanVault, supersedeGaps, titlePairs, vaultStems } from '../consolidate/scan.js';
+import {
+  pairable,
+  pairingNotes,
+  scanVault,
+  supersedeGaps,
+  titlePairs,
+  vaultStems,
+} from '../consolidate/scan.js';
 import { findStale } from '../consolidate/stale.js';
 import { type JudgeConfig, judge as judgeCall, judgeEnabled } from '../judge/client.js';
 
@@ -29,11 +36,11 @@ export interface ConsolidateDeps {
 
 function formatList(
   proposals: Proposal[],
-  extra: { skippedSearch: boolean; unjudged?: string },
+  extra: { skippedSearch: boolean; needsJudge: boolean },
 ): string {
   const lines: string[] = [];
   if (extra.skippedSearch) lines.push('near-duplicate search was skipped');
-  if (extra.unjudged) lines.push(`unjudged: ${extra.unjudged}`);
+  if (extra.needsJudge) lines.push('duplicate detection needs the judge');
   const shown = proposals.slice(0, LIST_CAP);
   for (const p of shown) {
     const target = p.keep && p.drop ? `${p.drop} → ${p.keep}` : (p.note ?? '');
@@ -58,10 +65,13 @@ async function loadPass(deps: ConsolidateDeps, noJudge: boolean) {
   const notes = await scanVault(deps.vaultRoot);
   const stems = await vaultStems(deps.vaultRoot);
   const live = pairable(notes);
+  const pairing = pairingNotes(notes);
   const judged =
     !noJudge && (deps.judgeEnabled ?? (deps.judgeConfig ? judgeEnabled(deps.judgeConfig) : false));
   const search = deps.search ?? ((q: string) => httpSearch(q, deps.httpEndpoint));
-  const searched = await searchPairs({ notes: live, judged, search });
+  const searched = judged
+    ? await searchPairs({ notes: pairing, judged: true, search })
+    : { pairs: [], skipped: false };
   const stale = await findStale(live, deps.groups ?? {});
   const built = await propose({
     notes: live,
@@ -69,10 +79,14 @@ async function loadPass(deps: ConsolidateDeps, noJudge: boolean) {
     titlePairs: titlePairs(notes),
     gaps: supersedeGaps(notes, stems),
     stale,
-    judged: judged && !searched.skipped,
+    judged,
     judge: deps.judge,
   });
-  return { ...built, skippedSearch: searched.skipped };
+  return {
+    ...built,
+    skippedSearch: searched.skipped,
+    needsJudge: !judged || Boolean(built.unjudged),
+  };
 }
 
 export async function runConsolidate(

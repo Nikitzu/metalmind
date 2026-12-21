@@ -38,6 +38,13 @@ describe('propose', () => {
   const older = note({ stem: 'old', title: 'Same', updated: '2026-01-01' });
   const newer = note({ stem: 'new', title: 'Same', updated: '2026-06-01' });
 
+  const mergeJudge = vi.fn(async () => ({
+    answers: {
+      c0: { type: 'score' as const, score: 1.8, confidence: 0.9, probabilities: {} },
+      s0: { type: 'noul' as const, noul: 0.1 },
+    },
+  }));
+
   it('adds a wikilink to pair evidence when one note links the other', async () => {
     const a = note({ stem: 'old', title: 'Same', updated: '2026-01-01', links: ['new'] });
     const b = note({ stem: 'new', title: 'Same', updated: '2026-06-01' });
@@ -47,25 +54,22 @@ describe('propose', () => {
       titlePairs: [{ a, b, title: 'same' }],
       gaps: [],
       stale: [],
-      judged: false,
+      judged: true,
+      judge: mergeJudge,
     });
     expect(proposals[0]?.evidence.join(' ')).toMatch(/wikilink/i);
   });
 
-  it('proposes supersede when dates differ and the judge is off', async () => {
+  it('does not propose merge or supersede when the judge is off', async () => {
     const { proposals } = await propose({
       notes: [older, newer],
-      searchPairs: [],
+      searchPairs: [{ a: older.relPath, b: newer.relPath, score: 0.95 }],
       titlePairs: [{ a: older, b: newer, title: 'same' }],
       gaps: [],
       stale: [],
       judged: false,
     });
-    expect(proposals[0]).toMatchObject({
-      kind: 'supersede',
-      drop: older.relPath,
-      keep: newer.relPath,
-    });
+    expect(proposals.filter((p) => p.kind === 'merge' || p.kind === 'supersede')).toEqual([]);
   });
 
   it('asks coverage and supersedes noul in one request when judging', async () => {
@@ -149,19 +153,19 @@ describe('propose', () => {
     expect(proposals[0]?.kind).toBe('supersede');
   });
 
-  it('falls back to titles and dates when the judge call is unjudged', async () => {
+  it('does not fall back to titles and dates when the judge call is unjudged', async () => {
     const judge = vi.fn(async () => ({ answers: null, unjudged: 'no-key' as const }));
     const { proposals, unjudged } = await propose({
       notes: [older, newer],
       searchPairs: [],
       titlePairs: [{ a: older, b: newer, title: 'same' }],
       gaps: [],
-      stale: [],
+      stale: [{ note: 'Learnings/stale.md', evidence: ['gone'] }],
       judged: true,
       judge,
     });
     expect(unjudged).toBe('no-key');
-    expect(proposals[0]?.kind).toBe('supersede');
+    expect(proposals.map((p) => p.kind)).toEqual(['stale']);
   });
 
   it('judges at most 40 pairs, highest score first', async () => {
@@ -175,11 +179,11 @@ describe('propose', () => {
     }
     const judge = vi.fn(async () => ({
       answers: {
-        c0: { type: 'score' as const, score: 0.1, confidence: 0.9, probabilities: {} },
+        c0: { type: 'score' as const, score: 1.8, confidence: 0.9, probabilities: {} },
         s0: { type: 'noul' as const, noul: 0.1 },
       },
     }));
-    await propose({
+    const { proposals } = await propose({
       notes,
       searchPairs,
       titlePairs: [],
@@ -189,9 +193,16 @@ describe('propose', () => {
       judge,
     });
     expect(judge).toHaveBeenCalledTimes(40);
+    expect(proposals.filter((p) => p.kind === 'merge')).toHaveLength(40);
   });
 
   it('orders merge and supersede proposals before stale ones', async () => {
+    const judge = vi.fn(async () => ({
+      answers: {
+        c0: { type: 'score' as const, score: 0.8, confidence: 0.9, probabilities: {} },
+        s0: { type: 'noul' as const, noul: 0.85 },
+      },
+    }));
     const { proposals } = await propose({
       notes: [older, newer],
       searchPairs: [],
@@ -203,7 +214,8 @@ describe('propose', () => {
           evidence: ['a', 'b', 'c', 'd', 'e', 'and 3 more'],
         },
       ],
-      judged: false,
+      judged: true,
+      judge,
     });
     expect(proposals.map((p) => p.kind)).toEqual(['supersede', 'stale']);
   });

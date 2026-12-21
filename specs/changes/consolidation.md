@@ -74,19 +74,20 @@ Printed commands go through `command()` so classic and Scadrial installs see the
 Vitest, temp vault, stubbed `fetch` for `/search`, stubbed `judge`. Never the real vault, never a live key, never `~/.metalmind`.
 
 - Scan skips `Archive/`, `Daily/`, dot dirs, `status: superseded`, `status: archived`.
-- Title match pairs two live notes with the same normalized title.
-- Search pairing drops the self hit, keeps cosine ≥ 0.80 without the judge and ≥ 0.60 with it, and stores one pair for A→B and B→A.
-- Engine down: listing still prints title, supersede-gap, and stale findings, and says near-duplicate search was skipped.
+- Pairing also leaves out MOCs (`Work/MOCs/` and `kind: moc`), `Personal/`, and the vault's own `CLAUDE.md` and `AGENTS.md`.
+- Title match pairs two live notes with the same normalized title only when they are the same kind.
+- Search pairing drops the self hit, keeps cosine ≥ 0.85, pairs only notes of the same kind, and stores one pair for A→B and B→A.
+- Engine down: listing still prints judged title pairs when the judge is on, plus supersede-gap and stale findings, and says near-duplicate search was skipped.
 - Supersede gaps: dangling `superseded_by`, one-way `supersedes`, cycle (listed, no apply).
 - Stale: `code:` ref `missing` is listed with the ref as evidence; `unresolvable-repo` is evidence only; a cited path is listed only when it names a forge-registered repository (repo-name prefix, or an absolute path under exactly one registered checkout), that checkout exists locally, and the file is absent. Personal paths, shell commands, elided paths, bare relatives, and repositories that are not checked out are ignored. One stale proposal per note, at most five evidence lines plus a remainder count. None of these propose archive.
-- Judge off: proposals still form. Judge on: covered pair → merge; supersedes noul ≥ 0.7 → supersede; coverage < 0.5 → drop the pair.
+- Judge off or unavailable: listing has only gap, cycle, and stale findings, and says duplicate detection needs the judge. Judge on: covered pair → merge; supersedes noul ≥ 0.7 → supersede; coverage < 0.5 → drop the pair. Dates alone never make a merge or supersede proposal.
 - `consolidate` and `approve --dry-run` write nothing. `approve` without confirm on a non-TTY refuses. Apply calls update, then supersede for merge, and never `scribeDelete` or `scribeArchive`.
 - Listing does not call sync.
 - Inbox notes older than 14 days are not proposed.
 
 ## Boundaries
 
-- Always: list before write; one approval per proposal; dry-run parity with the scribe verbs; skip Daily and Archive; treat a missing engine or judge as a skipped signal, not a crash.
+- Always: list before write; one approval per proposal; dry-run parity with the scribe verbs; skip Daily and Archive; treat a missing engine as a skipped search, not a crash; treat a missing judge as no duplicate proposals.
 - Ask first: a new engine endpoint that dumps embeddings; raising the judge pair cap; scanning Daily notes; auto-approving a batch; adding archive proposals.
 - Never: delete a note (`note delete` or `--hard`); archive a note; write on list or show; run `sync`; register this as an MCP tool; send note text anywhere except the existing judge when it is on.
 
@@ -101,17 +102,20 @@ WHEN a consolidation pass runs THE SYSTEM SHALL read markdown notes under the va
 ### Skip settled notes
 WHEN a consolidation pass pairs notes THE SYSTEM SHALL skip notes whose `status` is `superseded` or `archived`.
 
+### Skip notes that are not duplicates
+WHEN a consolidation pass pairs notes THE SYSTEM SHALL leave out MOCs (`Work/MOCs/` and notes whose frontmatter `kind` is `moc`), `Personal/`, `Daily/`, `Archive/`, and the vault's own `CLAUDE.md` and `AGENTS.md`.
+
+### Same kind pairs
+WHEN a consolidation pass pairs two notes THE SYSTEM SHALL keep the pair only when both notes are the same kind.
+
 ### Title pairs
-WHEN two live notes share a normalized title THE SYSTEM SHALL treat them as a candidate pair and record the shared title as evidence.
+WHEN two live notes of the same kind share a normalized title THE SYSTEM SHALL treat them as a candidate pair and record the shared title as evidence.
 
 ### Near-duplicate search
-WHEN a consolidation pass looks for near-duplicates THE SYSTEM SHALL `POST /search` once per scanned note with `mode: semantic-only`, `k: 8`, and a query of the note title plus the first 800 characters of the body, then keep hits that name a different live note.
-
-### Pair score without judge
-WHILE the judge is off or `--no-judge` is passed THE SYSTEM SHALL keep a search pair only when the hit score is at least 0.80.
+WHEN a consolidation pass looks for near-duplicates THE SYSTEM SHALL `POST /search` once per pairing note with `mode: semantic-only`, `k: 8`, and a query of the note title plus the first 800 characters of the body, then keep hits that name a different pairing note of the same kind.
 
 ### Pair score with judge
-WHERE the judge is enabled and `--no-judge` is absent THE SYSTEM SHALL keep a search pair when the hit score is at least 0.60, then ask the judge before proposing.
+WHERE the judge is enabled and `--no-judge` is absent THE SYSTEM SHALL keep a search pair when the hit score is at least 0.85, then ask the judge before proposing.
 
 ### Canonical pairs
 WHEN the same two notes appear as a pair twice THE SYSTEM SHALL keep one pair.
@@ -152,8 +156,11 @@ IF the judge coverage score is at least 1.5 and confidence is at least 0.6, THEN
 ### Judge supersede
 IF the judge supersedes noul is at least 0.7 and the pair is not a merge, THEN THE SYSTEM SHALL propose that the older note be superseded by the newer note.
 
-### Unjudged pairs
-IF the judge is off, `--no-judge` is passed, or the judge call is unjudged, THEN THE SYSTEM SHALL propose from titles, cosine, dates, and wikilinks, and print `unjudged: <reason>` when a call failed.
+### Judge required for duplicates
+IF the judge is off, `--no-judge` is passed, or the judge call is unjudged, THEN THE SYSTEM SHALL list only gap, cycle, and stale findings and SHALL say in one line that duplicate detection needs the judge.
+
+### No date fallback
+THE SYSTEM SHALL propose merge or supersede only from a successful judge verdict, and SHALL NOT turn differing `updated` dates into a supersede proposal.
 
 ### Proposal identity
 THE SYSTEM SHALL give each proposal a stable id derived from its kind and note paths.
@@ -198,13 +205,13 @@ THE SYSTEM SHALL apply consolidation only with `note update` and `note supersede
 WHEN consolidate lists, shows, or approves THE SYSTEM SHALL leave vault git sync to the user's normal `metalmind sync`.
 
 ### Engine down
-IF `POST /search` fails, THEN THE SYSTEM SHALL skip near-duplicate pairing, still run the local title, supersede, wikilink, date, and stale checks, and say that search was skipped.
+IF `POST /search` fails, THEN THE SYSTEM SHALL skip near-duplicate search pairing, still run title pairing when the judge is on, still list supersede gaps and stale findings, and say that search was skipped.
 
-### Judge optional
-THE SYSTEM SHALL complete a listing when the judge is disabled, has no key, or is turned off with `--no-judge` or `METALMIND_JUDGE=0`.
+### Judge optional for listing
+THE SYSTEM SHALL complete a listing when the judge is disabled, has no key, or is turned off with `--no-judge` or `METALMIND_JUDGE=0`, and that listing SHALL contain no merge or supersede proposals.
 
 ### Judge pair cap
-WHERE the judge runs THE SYSTEM SHALL judge at most 40 pairs, highest search score first.
+WHERE the judge runs THE SYSTEM SHALL judge at most 40 pairs, highest search score first, and SHALL NOT propose the remaining pairs from dates.
 
 ### Inbox age stays with doctor
 THE SYSTEM SHALL NOT propose an Inbox note because it is older than 14 days.
@@ -216,7 +223,7 @@ WHEN listing THE SYSTEM SHALL print at most 25 proposals, with merge and superse
 
 - Area is new: there is no living `specs/consolidation.md`. This change carries the six core sections and `## Added` only.
 - Engine HTTP today is `GET /health`, `/auth/status`, `/rerank/status`, `/index/status` and `POST /search`, `/expand`, `/related`, `/reindex`. There is no embeddings dump. Near-duplicates use `POST /search` with `semantic-only`, whose hit `score` is cosine in `[-1, 1]`. `k` is capped at 20 in the engine. `POST /related` returns wikilinks, which the CLI can read from the files, so a pass does not call `/related` or `/expand`.
-- Existing overlap search (`findOverlappingNotes`) already queries `/search` with `semantic-only`, 800 characters, and a 0.80 cut (0.60 when the scribe gate will judge). Consolidation reuses those cuts.
+- Existing overlap search (`findOverlappingNotes`) already queries `/search` with `semantic-only` and 800 characters. Consolidation keeps a judged candidate only at cosine 0.85 or higher.
 - Existing judge questions in `cli/src/judge/overlap.ts` already ask coverage (`distinct` / `overlaps` / `covered`) and a supersedes noul. Consolidation asks those two questions per pair. A home-made same-fact question is out: tzmem measured that a new question missed real duplicates.
 - Command names: classic `note` is what `init` offers; `scribe` still resolves. Printed lines use `command()`.
 - Daily notes stay out: they are episodic, dated, and `scribe supersede` already refuses two non-today dailies.
@@ -227,10 +234,11 @@ WHEN listing THE SYSTEM SHALL print at most 25 proposals, with merge and superse
 - Stale notes (missing `code:` refs, cited files gone) are listed with evidence. Approve is refused; the person edits with `note patch` or `note update`.
 - Dangling successor and cycle gaps are listed; approve is refused.
 - One-way supersede gaps can be approved: `note supersede` stamps both sides.
-- Judge is optional. A pass without it is the default on installs that never enabled the judge.
-- Cost on a vault of about 830 notes: at most one `POST /search` per scanned note (Daily and Archive skipped, so fewer than 830). Zero engine calls for titles, wikilinks, dates, supersede gaps, and cited-file checks. Judge: 0 calls when off; when on, at most 40 requests, one pair each. Code-ref checks stay local `rg`/`grep`, same as doctor.
+- The judge is required for merge and supersede. A pass without it still lists gap, cycle, and stale findings, and says duplicate detection needs the judge. Unjudged pairing proposed related notes, not duplicates (925 proposals, 2 real).
+- Cost on a vault of about 830 notes: at most one `POST /search` per pairing note when the judge is on (Daily, Archive, Personal, MOCs, `CLAUDE.md`, and `AGENTS.md` skipped). Zero engine calls for titles, wikilinks, dates, supersede gaps, and cited-file checks. Judge: 0 calls when off; when on, at most 40 requests, one pair each. Code-ref checks stay local `rg`/`grep`, same as doctor.
 - `tzmem recall` for the stale-note wording failed in the spec session (`unable to open database file`). The stale-note idea is taken from the task and from vault notes `Work/jev-as-the-judge-metalmind-tzmem-and-oberth-on-both-engines.md` (a note citing a file that no longer exists) and `Work/tzmem-and-metalmind-tools-to-learn-from-nov-2026.md` (Evidence files). metalmind already checks `code:` refs; this pass adds cited file paths in the body.
 - Measurement is out of scope for the build. After a pass on the maintainer vault, the coordinator or the user labels a sample of 40 proposals `correct`, `wrong-kind`, or `wrong`. Precision is `correct / labelled`. The bar is 0.7 (coordinator, 21 Dec 2026). Report merge and supersede separately. A later pass can compare judge-on with judge-off on the same sample. No labelled numbers go into the repository.
 - Old Inbox notes stay with doctor; consolidate does not propose them (coordinator, 21 Dec 2026).
 - Tests listed under Testing Strategy are the ones to write. The labelled-sample measurement is a manual step, not a CI gate.
-- Unjudged merge vs supersede without the judge: a title match or cosine pair whose `updated` dates differ is a supersede proposal (older superseded by newer); same `updated` date is a merge. The judge, when on, overrides that split.
+- Merge and supersede come only from judged pairs. Dates still pick the survivor after the judge has named the kind. A pair past the 40-pair cap is left unproposed.
+- Same kind uses frontmatter `kind` when present, otherwise the note's folder (`Learnings/` is learning, `Work/` is work, and so on).

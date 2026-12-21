@@ -48,7 +48,7 @@ describe('scanVault', () => {
 describe('titlePairs', () => {
   it('pairs two live notes that share a normalized title', async () => {
     await writeNote(vault, 'Learnings/a.md', { title: 'Retry Backoff!', status: 'active' }, 'one');
-    await writeNote(vault, 'Work/b.md', { title: 'retry backoff', status: 'active' }, 'two');
+    await writeNote(vault, 'Learnings/b.md', { title: 'retry backoff', status: 'active' }, 'two');
     const pairs = titlePairs(await scanVault(vault));
     expect(pairs).toHaveLength(1);
     expect(pairs[0]?.title).toBe(normalizeTitle('Retry Backoff!'));
@@ -56,8 +56,34 @@ describe('titlePairs', () => {
 
   it('skips notes whose status is superseded or archived', async () => {
     await writeNote(vault, 'Learnings/a.md', { title: 'Same', status: 'superseded' }, 'one');
-    await writeNote(vault, 'Work/b.md', { title: 'Same', status: 'active' }, 'two');
+    await writeNote(vault, 'Learnings/b.md', { title: 'Same', status: 'active' }, 'two');
     await writeNote(vault, 'Inbox/c.md', { title: 'Same', status: 'archived' }, 'three');
+    expect(titlePairs(await scanVault(vault))).toEqual([]);
+  });
+
+  it('does not pair notes of different kinds', async () => {
+    await writeNote(vault, 'Learnings/a.md', { title: 'Same', status: 'active' }, 'one');
+    await writeNote(vault, 'Work/b.md', { title: 'Same', status: 'active' }, 'two');
+    expect(titlePairs(await scanVault(vault))).toEqual([]);
+  });
+
+  it('leaves MOCs, Personal, CLAUDE.md, and AGENTS.md out of pairing', async () => {
+    await writeNote(vault, 'Learnings/keep.md', { title: 'Same', status: 'active' }, 'keep');
+    await writeNote(
+      vault,
+      'Work/MOCs/map.md',
+      { title: 'Same', status: 'active', kind: 'moc' },
+      'moc',
+    );
+    await writeNote(
+      vault,
+      'Work/plain-moc.md',
+      { title: 'Same', status: 'active', kind: 'moc' },
+      'moc',
+    );
+    await writeNote(vault, 'Personal/me.md', { title: 'Same', status: 'active' }, 'me');
+    await writeNote(vault, 'CLAUDE.md', { title: 'Same', status: 'active' }, 'claude');
+    await writeNote(vault, 'AGENTS.md', { title: 'Same', status: 'active' }, 'agents');
     expect(titlePairs(await scanVault(vault))).toEqual([]);
   });
 });
