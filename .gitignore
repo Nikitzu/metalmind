@@ -36,6 +36,7 @@ bench/recall-v0/results/*
 # compact-v0 bench: run.mjs is source of truth; results regenerate.
 bench/compact-v0/results/*
 bench/judge-consistency/results/
+bench/*/results/judged/
 !bench/compact-v0/results/.gitkeep
 
 # Working spec for in-flight branch (lives in metalmind vault, not git)
