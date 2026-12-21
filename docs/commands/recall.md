@@ -16,6 +16,7 @@ metalmind recall "how we version the API"
 
 - `--deep` adds notes related to the top hit.
 - `--expand` returns hits with their linked context in one call.
+- `--as-of <YYYY-MM-DD>` ranks as of that calendar day. Needs the HTTP recall path and engine 1.2.0 or later. Cannot be combined with `--expand`.
 - `--files` lists paths and titles only, the cheapest first look.
 - `--budget <tokens>` caps the output; snippets shrink before hits drop.
 - `-k <n>` limits the results to the top `n`.

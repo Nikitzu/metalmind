@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { runCommand } from '../util/exec.js';
 import { type UpgradeDeps, upgradeEngine } from './engine-upgrade.js';
 
-export const ENGINE = { pkg: 'metamind-vault-rag', version: '1.1.0' } as const;
+export const ENGINE = { pkg: 'metamind-vault-rag', version: '1.2.0' } as const;
 export const LEGACY_ENGINE_PACKAGE = 'metalmind-vault-rag';
 
 export const ENGINE_STATE_DIR = join(homedir(), '.metalmind');

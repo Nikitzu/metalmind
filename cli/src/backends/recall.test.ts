@@ -534,3 +534,123 @@ describe('confidence advisory', () => {
     expect(res.text).toContain('notes/a.md');
   });
 });
+
+describe('recall --as-of', () => {
+  let originalFetch: typeof globalThis.fetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  it('sends as_of on POST /search after /health reports 1.2.0', async () => {
+    const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) => {
+      if (String(url).endsWith('/health')) return json({ version: '1.2.0' });
+      return json({
+        hits: [{ file: 'notes/a.md', heading: '(root)', score: 0.9, text: 'then' }],
+      });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const res = await recall({
+      vaultPath: '/tmp/vault',
+      query: 'plan',
+      tier: 'fast',
+      asOf: '2026-04-22',
+    });
+
+    const searchCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/search'));
+    expect(searchCall).toBeDefined();
+    const body = JSON.parse(String(searchCall?.[1]?.body));
+    expect(body.as_of).toBe('2026-04-22');
+    expect(res.transport).toBe('http');
+    expect(res.text).toContain('notes/a.md');
+  });
+
+  it('omits as_of when the caller did not pass a date', async () => {
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => json({ hits: [] }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await recall({ vaultPath: '/tmp/vault', query: 'plan', tier: 'fast' });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body).not.toHaveProperty('as_of');
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/health'))).toBe(false);
+  });
+
+  it('refuses --as-of when /health reports an engine older than 1.2.0', async () => {
+    const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) => {
+      if (String(url).endsWith('/health')) return json({ version: '1.1.0' });
+      return json({ hits: [{ file: 'now.md', heading: '(root)', score: 0.9, text: 'now' }] });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(
+      recall({
+        vaultPath: '/tmp/vault',
+        query: 'plan',
+        tier: 'fast',
+        asOf: '2026-04-22',
+      }),
+    ).rejects.toThrow(/1\.2\.0/);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/search'))).toBe(false);
+  });
+
+  it('does not fall back to stdio when --as-of is set and HTTP is down', async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error('ECONNREFUSED');
+    }) as typeof fetch;
+
+    const { StdioMcpClient } = await import('./mcp-client.js');
+    const start = vi.spyOn(StdioMcpClient.prototype, 'start').mockResolvedValue(undefined);
+    vi.spyOn(StdioMcpClient.prototype, 'callTool').mockResolvedValue({
+      content: [{ type: 'text', text: 'fallback.md: 0.5' }],
+    });
+    vi.spyOn(StdioMcpClient.prototype, 'close').mockResolvedValue(undefined);
+
+    await expect(
+      recall({
+        vaultPath: '/tmp/vault',
+        query: 'plan',
+        tier: 'fast',
+        asOf: '2026-04-22',
+      }),
+    ).rejects.toThrow(/HTTP/);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('applies as_of to the deep search and leaves /related unchanged', async () => {
+    const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) => {
+      if (String(url).endsWith('/health')) return json({ version: '1.2.0' });
+      if (String(url).endsWith('/related')) return json({ backlinks: [], outgoing: [] });
+      return json({
+        hits: [{ file: 'notes/a.md', heading: '(root)', score: 0.9, text: 'then' }],
+      });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await recall({
+      vaultPath: '/tmp/vault',
+      query: 'plan',
+      tier: 'deep',
+      asOf: '2026-04-22',
+    });
+
+    const searchCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/search'));
+    const relatedCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/related'));
+    expect(JSON.parse(String(searchCall?.[1]?.body)).as_of).toBe('2026-04-22');
+    expect(JSON.parse(String(relatedCall?.[1]?.body))).toEqual({
+      file: 'notes/a.md',
+    });
+  });
+});

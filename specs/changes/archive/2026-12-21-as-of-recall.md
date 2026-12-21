@@ -239,8 +239,7 @@ Success against plain: both named categories strictly up on hit@1; other answera
 - A live judged bench run, and writing bench numbers into the repository.
 - Recall as an MCP tool on Claude Code, Codex, or Cursor.
 
-## Open Questions
+### 6. Resolved questions
 
-- Notes superseded by hand with `status: superseded` and neither `superseded_at:` nor a resolvable successor have no supersede day. This spec treats them as current for T before today. Confirm, or require `superseded_at:` going forward.
-- Whether a later change should add `as_of` to `metalmind mcp` recall for hosts with no shell. Left out here so the HTTP field stays the only protocol change.
-- Judged LongMemEval numbers from 21 Dec 2026 are not in this branch. The judged comparison waits on that baseline.
+- A note superseded by hand with `status: superseded`, no `superseded_at:`, and no resolvable successor counts as current for any T before today.
+- `as_of` on `metalmind mcp` recall is later, and is not in this change.

@@ -301,6 +301,7 @@ function attachTapFlags<T extends Command>(cmd: T): T {
       '--neighbors',
       'Include prev/next chunks of each hit for surrounding context (HTTP path only)',
     )
+    .option('--as-of <date>', 'Rank as of this calendar day (YYYY-MM-DD; HTTP path only)')
     .option('--verbose', 'Include metadata line (overrides config.verbose)')
     .option(
       '--verify-code',
@@ -323,6 +324,7 @@ type TapCliOpts = {
   files?: boolean;
   budget?: number;
   neighbors?: boolean;
+  asOf?: string;
   verbose?: boolean;
   listRecent?: number;
   verifyCode?: boolean;
@@ -341,6 +343,7 @@ function normalizeTapOpts(cmdOpts: TapCliOpts): TapOptions {
     files: cmdOpts.files,
     budget: cmdOpts.budget,
     neighbors: cmdOpts.neighbors,
+    asOf: cmdOpts.asOf,
     verbose: cmdOpts.verbose,
     listRecent: cmdOpts.listRecent,
     verifyCode: cmdOpts.verifyCode,
