@@ -12,7 +12,12 @@ watcher. That makes a run take seconds.
 ```sh
 node bench/adversarial-v0/run.mjs
 node bench/adversarial-v0/run.mjs --rerank --class negation-and-absence --json
+pnpm --dir cli exec tsx ../bench/adversarial-v0/run.mjs --judge --repeats 2
 ```
+
+`--judge` fetches the engine's top 10 hits once per question, reranks them with the CLI judge, and prints a second table scored on the judged top 5. `--repeats N` runs that judged pass N times on the same hits and reports the lowest-to-highest spread per metric. `--limit N` truncates the query list for a plumbing check. Without `--judge` the bench runs as before.
+
+A live judged run is about 93 TypeSafe requests, or about 186 with `--repeats 2`. Ask before running it. The judged tables, the unjudged count, the answered-check split (evidence questions versus `negation-and-absence`), the judge model id, the run date and the metalmind commit are written under `results/judged/`, which git ignores. Record the live numbers in the maintainer vault, not in this repository.
 
 | env | default |
 |---|---|
