@@ -89,6 +89,7 @@ def _load() -> tuple[Any, Any] | None:
     if _FAILED:
         return None
     try:
+        os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
         import onnxruntime
         from huggingface_hub import hf_hub_download
         from tokenizers import Tokenizer

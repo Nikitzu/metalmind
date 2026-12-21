@@ -38,6 +38,11 @@ import {
   captureListCmd,
   captureSwitchCmd,
 } from './commands/capture.js';
+import {
+  consolidateApproveCmd,
+  consolidateListCmd,
+  consolidateShowCmd,
+} from './commands/consolidate.js';
 import { doctor } from './commands/doctor.js';
 import { flareBanner, flareDialog, flareSticky } from './commands/flare.js';
 import {
@@ -551,6 +556,27 @@ attachScribeSubcommands(scribeCmd);
 
 const noteCmd = program.command('note').description('Classic alias: vault note CRUD');
 attachScribeSubcommands(noteCmd);
+
+const consolidateCmd = program
+  .command('consolidate')
+  .description(
+    'List duplicate and stale notes and propose merge or supersede; writes only after approve',
+  )
+  .option('--json', 'Print proposals as JSON')
+  .option('--no-judge', 'Skip the judge even when it is enabled')
+  .action((opts: { json?: boolean; judge?: boolean }) => consolidateListCmd(opts));
+consolidateCmd
+  .command('show <id>')
+  .description('Print one consolidation proposal')
+  .action((id: string) => consolidateShowCmd(id));
+consolidateCmd
+  .command('approve <id>')
+  .description('Apply one proposal after confirm')
+  .option('--dry-run', 'Show the note commands and write nothing')
+  .option('--yes', 'Confirm without a TTY prompt')
+  .action((id: string, opts: { dryRun?: boolean; yes?: boolean }) =>
+    consolidateApproveCmd(id, opts),
+  );
 
 const captureCmd = program
   .command('capture')

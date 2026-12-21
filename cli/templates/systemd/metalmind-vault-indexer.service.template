@@ -10,6 +10,7 @@ Environment=VAULT_STATE_DIR={{STATE_DIR}}
 Environment=VAULT_RECALL_LOG_PATH={{RECALL_LOG_PATH}}
 Environment=VAULT_RECALL_REQUIRE_TOKEN={{REQUIRE_TOKEN}}
 Environment=PATH={{PATH_VALUE}}
+Environment=ORT_DISABLE_TELEMETRY=1
 Restart=always
 RestartSec=10
 StandardOutput=append:{{VAULT_PATH}}/.metalmind-stack/watcher.log

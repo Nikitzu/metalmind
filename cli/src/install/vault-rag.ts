@@ -20,7 +20,11 @@ export const VAULT_RAG_INDEXER_BIN = engineBin('indexer');
 export const VAULT_RAG_DOCTOR_BIN = engineBin('doctor');
 
 export function engineEnv(vaultPath?: string): Record<string, string> {
-  return { VAULT_STATE_DIR: ENGINE_STATE_DIR, ...(vaultPath ? { VAULT_PATH: vaultPath } : {}) };
+  return {
+    VAULT_STATE_DIR: ENGINE_STATE_DIR,
+    ORT_DISABLE_TELEMETRY: '1',
+    ...(vaultPath ? { VAULT_PATH: vaultPath } : {}),
+  };
 }
 
 export interface InstallVaultRagResult {
