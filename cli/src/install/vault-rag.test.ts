@@ -48,4 +48,8 @@ describe('engineEnv', () => {
     expect(env.VAULT_PATH).toBe('/v');
     expect(env.VAULT_STATE_DIR).toMatch(/\.metalmind$/);
   });
+
+  it('disables ONNX Runtime telemetry so a :memory: fallback cannot write a sidecar', () => {
+    expect(engineEnv('/v').ORT_DISABLE_TELEMETRY).toBe('1');
+  });
 });

@@ -85,6 +85,9 @@ Environment=PATH={{PATH_VALUE}}
     expect(await readFile(off.servicePath, 'utf8')).toContain(
       'Environment=VAULT_RECALL_REQUIRE_TOKEN=0\n',
     );
+    expect(await readFile(off.servicePath, 'utf8')).toContain(
+      'Environment=ORT_DISABLE_TELEMETRY=1\n',
+    );
   });
 
   it('renders service file with vaultPath + watcherBin substituted', async () => {

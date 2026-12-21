@@ -24,6 +24,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
+# ONNX Runtime telemetry falls back to SQLite `:memory:` when it cannot persist
+# a device id, then writes `:memory:.ses` in the process cwd. Disable it before
+# fastembed imports onnxruntime.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+
 
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_DIM = 384

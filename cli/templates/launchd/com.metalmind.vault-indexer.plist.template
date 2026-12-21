@@ -20,6 +20,8 @@
         <string>{{REQUIRE_TOKEN}}</string>
         <key>PATH</key>
         <string>{{PATH_VALUE}}</string>
+        <key>ORT_DISABLE_TELEMETRY</key>
+        <string>1</string>
     </dict>
     <key>RunAtLoad</key>
     <true/>

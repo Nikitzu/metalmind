@@ -72,6 +72,9 @@ describe('launchd watcher', () => {
     expect(await readFile(on.plistPath, 'utf8')).toMatch(setting('1'));
     const off = await installLaunchdWatcher(base);
     expect(await readFile(off.plistPath, 'utf8')).toMatch(setting('0'));
+    expect(await readFile(off.plistPath, 'utf8')).toMatch(
+      /<key>ORT_DISABLE_TELEMETRY<\/key>\s*<string>1<\/string>/,
+    );
   });
 
   it('renders plist with vaultPath + uvPath substituted', async () => {
