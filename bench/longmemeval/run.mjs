@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBuildUnderTest } from '../lib/build-guard.mjs';
 import { answeredSplit, commitOf, makeJudge, spread } from '../lib/judge-pass.mjs';
@@ -36,6 +36,7 @@ function parseArgs(argv) {
     reuseIndex: false,
     judge: false,
     repeats: 1,
+    asOf: false,
   };
   for (let i = 2; i < argv.length; i += 1) {
     if (argv[i] === '--oracle') args.oracle = true;
@@ -49,6 +50,7 @@ function parseArgs(argv) {
     else if (argv[i] === '--any-build') args.anyBuild = true;
     else if (argv[i] === '--judge') args.judge = true;
     else if (argv[i] === '--repeats') args.repeats = Math.max(1, Number(argv[++i]));
+    else if (argv[i] === '--as-of') args.asOf = true;
   }
   if (args.reuseIndex) args.keepIndex = true;
   return args;
@@ -98,12 +100,23 @@ async function waitForHttp(endpoint, timeoutMs) {
   return false;
 }
 
-async function searchOnce(endpoint, query, rerank = false, k = K) {
+export function searchBody(question, { k, rerank, asOf }) {
+  const body = { query: question.query, k, rerank };
+  if (asOf) {
+    if (!question.question_date) {
+      throw new Error(`--as-of needs question_date on ${question.id ?? 'a question'}`);
+    }
+    body.as_of = question.question_date;
+  }
+  return body;
+}
+
+async function searchOnce(endpoint, question, rerank = false, k = K, asOf = false) {
   const t0 = performance.now();
   const res = await fetch(`${endpoint}/search`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, k, rerank }),
+    body: JSON.stringify(searchBody(question, { k, rerank, asOf })),
   });
   const json = await res.json();
   return { hits: json.hits ?? [], elapsedMs: performance.now() - t0 };
@@ -433,7 +446,9 @@ async function main() {
   const judgedRuns = Array.from({ length: judge ? args.repeats : 0 }, () => []);
   let done = 0;
   for (const q of questions) {
-    const judgedFetch = judge ? await searchOnce(endpoint, q.query, false, judge.fetchK) : null;
+    const judgedFetch = judge
+      ? await searchOnce(endpoint, q, false, judge.fetchK, args.asOf)
+      : null;
     if (judge) {
       for (const run of judgedRuns) {
         const j = await judge.run(q.query, judgedFetch.hits, (file) =>
@@ -455,7 +470,7 @@ async function main() {
       const { hits, elapsedMs } =
         judge && !rerank
           ? { hits: judgedFetch.hits.slice(0, K), elapsedMs: judgedFetch.elapsedMs }
-          : await searchOnce(endpoint, q.query, rerank);
+          : await searchOnce(endpoint, q, rerank, K, args.asOf);
       const record = {
         id: q.id,
         type: q.type,
@@ -583,8 +598,14 @@ async function main() {
   process.stdout.write(`wrote ${join(outDir, `longmemeval-${stamp}.md`)}\n`);
 }
 
-main().catch(async (err) => {
-  process.stderr.write(`run failed: ${err.stack ?? err}\n`);
-  await runTeardowns();
-  process.exit(1);
-});
+const isMain =
+  Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch(async (err) => {
+    process.stderr.write(`run failed: ${err.stack ?? err}\n`);
+    await runTeardowns();
+    process.exit(1);
+  });
+}
+
+export { parseArgs };

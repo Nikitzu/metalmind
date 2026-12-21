@@ -19,6 +19,7 @@ export interface RecallOptions {
   files?: boolean;
   budgetTokens?: number;
   neighbors?: boolean;
+  asOf?: string;
   verifyCode?: boolean;
   forgeGroups?: ForgeGroups;
   /** Override the co-hosted HTTP recall endpoint. Defaults to env or config. */
@@ -41,6 +42,31 @@ export interface RecallResult {
 }
 
 const DEFAULT_HTTP_ENDPOINT = 'http://127.0.0.1:17317';
+export const AS_OF_ENGINE_VERSION = '1.2.0';
+
+export function isCalendarDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day
+  );
+}
+
+function versionAtLeast(got: string, min: string): boolean {
+  const parse = (v: string) => v.split('.').map((part) => Number.parseInt(part, 10));
+  const a = parse(got);
+  const b = parse(min);
+  for (let i = 0; i < 3; i += 1) {
+    const x = Number.isFinite(a[i]) ? (a[i] as number) : 0;
+    const y = Number.isFinite(b[i]) ? (b[i] as number) : 0;
+    if (x > y) return true;
+    if (x < y) return false;
+  }
+  return true;
+}
 // Ollama cold-start + embed of the query can exceed 2s on the first call.
 // 6s covers a cold local host without starving the stdio fallback on a real
 // outage (we still fall through after the timeout).
@@ -56,6 +82,38 @@ function vaultRagSpawn(vaultPath: string): {
   env: Record<string, string>;
 } {
   return { command: VAULT_RAG_SERVER_BIN, args: [], env: engineEnv(vaultPath) };
+}
+
+async function httpGet(endpoint: string, path: string): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${endpoint}${path}`, {
+      method: 'GET',
+      headers: { ...(await recallAuthHeaders()) },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as unknown;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function assertAsOfEngine(opts: RecallOptions): Promise<void> {
+  const endpoint = resolveEndpoint(opts.httpEndpoint);
+  let health: { version?: string };
+  try {
+    health = (await httpGet(endpoint, '/health')) as { version?: string };
+  } catch {
+    throw new Error(`--as-of needs the HTTP recall path at ${endpoint}`);
+  }
+  const version = typeof health.version === 'string' ? health.version : '';
+  if (!versionAtLeast(version, AS_OF_ENGINE_VERSION)) {
+    throw new Error(
+      `--as-of needs metamind-vault-rag ${AS_OF_ENGINE_VERSION} or later (engine reports ${version || 'unknown'}); upgrade the engine with metalmind stamp`,
+    );
+  }
 }
 
 async function httpPost(endpoint: string, path: string, body: unknown): Promise<unknown> {
@@ -258,12 +316,17 @@ async function httpRecall(opts: RecallOptions): Promise<RecallResult | null> {
       };
     }
 
-    const hits = (await httpPost(endpoint, '/search', {
+    const searchBody: Record<string, unknown> = {
       query: opts.query,
       k: opts.k ?? 5,
       mode: opts.mode ?? 'hybrid',
       neighbors: opts.neighbors ?? false,
-    })) as { hits: Array<Record<string, unknown>>; confidence?: string };
+    };
+    if (opts.asOf) searchBody.as_of = opts.asOf;
+    const hits = (await httpPost(endpoint, '/search', searchBody)) as {
+      hits: Array<Record<string, unknown>>;
+      confidence?: string;
+    };
     await annotate(hits.hits);
     let judgedTail = '';
     if (opts.judgeHits) {
@@ -366,8 +429,12 @@ export async function recall(opts: RecallOptions): Promise<RecallResult> {
   // calls land here (sub-20ms). If the watcher isn't up, or the endpoint is
   // unreachable for any reason, fall back to spawning a per-call MCP server
   // over stdio (the slower but always-available path).
+  if (opts.asOf) await assertAsOfEngine(opts);
   const http = await httpRecall(opts);
   if (http) return http;
+  if (opts.asOf) {
+    throw new Error('--as-of needs the HTTP recall path');
+  }
   if (opts.verifyCode) {
     process.stderr.write(
       'recall: --verify-code skipped - fell back to the stdio transport, where code refs are not validated\n',

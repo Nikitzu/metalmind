@@ -1,5 +1,5 @@
 import { log } from '@clack/prompts';
-import { type RecallMode, type RecallTier, recall } from '../backends/recall.js';
+import { isCalendarDay, type RecallMode, type RecallTier, recall } from '../backends/recall.js';
 import { listRecentNotes } from '../backends/vault-browse.js';
 import { readConfig } from '../config.js';
 import { judgeEnabled } from '../judge/client.js';
@@ -17,6 +17,7 @@ export interface TapOptions {
   files?: boolean;
   budget?: number;
   neighbors?: boolean;
+  asOf?: string;
   verbose?: boolean;
   listRecent?: number;
   verifyCode?: boolean;
@@ -75,6 +76,19 @@ export async function tap(query: string | undefined, opts: TapOptions = {}): Pro
     return;
   }
 
+  if (opts.asOf !== undefined) {
+    if (!isCalendarDay(opts.asOf)) {
+      log.error('--as-of takes a calendar day as YYYY-MM-DD.');
+      process.exitCode = 1;
+      return;
+    }
+    if (opts.expand) {
+      log.error('--as-of cannot be combined with --expand.');
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   const tier = resolveTier(opts, config.recall.defaultTier);
   const showMeta = opts.verbose ?? config.verbose;
   const judged = judgeEnabled(config.judge) && !opts.noJudge && tier !== 'expand';
@@ -94,6 +108,7 @@ export async function tap(query: string | undefined, opts: TapOptions = {}): Pro
       files: opts.files,
       budgetTokens: opts.budget,
       neighbors: opts.neighbors,
+      asOf: opts.asOf,
       verifyCode: opts.verifyCode,
       forgeGroups: config.forge.groups,
       httpEndpoint: config.recall.httpEndpoint,

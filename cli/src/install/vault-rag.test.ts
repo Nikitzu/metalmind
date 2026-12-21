@@ -49,3 +49,10 @@ describe('engineEnv', () => {
     expect(env.VAULT_STATE_DIR).toMatch(/\.metalmind$/);
   });
 });
+
+describe('ENGINE pin', () => {
+  it('installs metamind-vault-rag 1.2.0, the as-of release', () => {
+    expect(ENGINE.pkg).toBe('metamind-vault-rag');
+    expect(ENGINE.version).toBe('1.2.0');
+  });
+});
