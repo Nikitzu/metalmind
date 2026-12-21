@@ -8,14 +8,16 @@ group: Going further
 
 > What's being worked on, what's next, and what isn't planned. Updated at each release.
 >
-> **Last updated:** 2026-12-18 · **Current release:** v1.4.0
+> **Last updated:** 2026-12-21 · **Current release:** v1.5.0
 
 metalmind is maintained by one person. This page exists so that's a known
 quantity rather than a guess: you can see what's coming, what's stalled, and
 what has been ruled out.
 
-## Shipped since the last update (v1.1.0 to v1.4.0)
+## Shipped since the last update (v1.1.0 to v1.5.0)
 
+- **Recall as of a day (1.5.0).** `tap copper --as-of 2026-04-22` answers with what the vault held that day, from `created:` and `superseded_at:`; needs engine 1.2.0. See [recall](commands/recall.md).
+- **Consolidation (1.5.0).** `metalmind consolidate` proposes merging notes that say the same thing and points out files that moved, judged, applied one at a time, never deleting. See [consolidate](commands/consolidate.md).
 - **Recall says whether it answered (1.4.0).** With the judge on, recall ends with `answered: yes`, `no` or `unsure`, from the same request that reorders the hits, and the recall audit counts unanswered recalls per week. A consistency bench measures how often each judge changes its mind when asked again.
 - **Recall health over time (1.3.0).** `doctor --recall-audit` shows one row per week and the notes recall finds most, and judges a weak recall by the engine's calibrated confidence instead of a score cut-off that hybrid scores never reached. See [doctor](commands/doctor.md).
 - **Recall protection for shared machines (1.3.0).** `doctor --recall-token on` makes the recall endpoint require the token, and the setting survives `stamp` and upgrades.
@@ -42,14 +44,10 @@ one, not just the diff. Every performance claim traces to a harness in
 
 ## Now
 
-**Judge numbers on data nobody here wrote.** `bench/judge-relevance/` ran on
-the maintainer vault only. LongMemEval and the adversarial set have not been
-re-run under the judge, so the published third-party numbers still describe
-plain hybrid retrieval.
+**Judge numbers on data nobody here wrote.** Both third-party benches now take `--judge` (1.5.0). On the adversarial set the judge raised hit@1 from 46% to 61-62% over two runs; the LongMemEval judged run and the `--as-of` measurement on its knowledge-update and temporal-reasoning questions are next.
 
 ## Next
 
-- **Temporal recall.** Validity windows and `--as-of`, so a note can answer "what was true when this was written". Deferred in 0.12.0 until supersede chains exist in real use.
 - **Session metrics.** An explicit `session end --summary-stdin` step; `/save` currently calls `daily add` directly.
 - **Scheduled ingest.** Auto-memory ingest on a timer instead of by hand.
 - **Linux desktop parity.** `notify` and `routine install eod` are macOS-only; Linux needs systemd and notify-send adapters.
