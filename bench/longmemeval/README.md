@@ -50,6 +50,7 @@ has no file identity. LongMemEval passes it:
 ```sh
 node --max-old-space-size=8192 bench/longmemeval/build-fixture.mjs
 node bench/longmemeval/run.mjs --scale 3000
+pnpm --dir cli exec tsx ../bench/longmemeval/run.mjs --scale 3000 --reuse-index --judge
 ```
 
 The builder downloads 277 MB from HuggingFace (cached in
@@ -70,6 +71,8 @@ every question, and drops the collection afterwards.
 | `--index-hours H` | indexer timeout, default 12 |
 | `--keep-index` | leave the collection on disk after the run and write a manifest beside it |
 | `--reuse-index` | skip indexing and query the kept collection. Implies `--keep-index`. Refuses to run if the kept index covers a different session set than the current flags ask for, so a changed `--scale` cannot silently query the wrong haystack |
+| `--judge` | fetch the engine's top 10 hits once per question, rerank them with the CLI judge, and print a second table scored on the judged top 5. Also reports the unjudged count, the answered-check split (answerable versus abstention), the judge model id, the run date and the metalmind commit. Needs `tsx` so the TypeScript judge can load. Without `--judge` the bench runs as before |
+| `--repeats N` | with `--judge`, run the judged pass N times on the same hits and report each run plus the lowest-to-highest spread per metric. LongMemEval's live judged run is once; a single run can move by a few questions per category |
 
 Indexing dominates the runtime and does not change between retrieval
 experiments, so anything that varies only the scoring or ranking side should
@@ -84,6 +87,10 @@ HN-comment corpus that the other benches use:
 - **Rerank queries:** about **7.6 s each** (plus a one-time ~500 MB model
   download and a ~30 s first-call load). A full 500-question rerank pass is
   another hour on top of indexing.
+- **Judged queries:** about 500 TypeSafe requests for a full `--judge` run
+  (one batched request per question). Ask before running it. Judged output
+  lands in `results/judged/`, which git ignores. Record the live numbers in
+  the maintainer vault, not in this repository.
 
 ## Results to date
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
 import { execFile } from 'node:child_process';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { answeredSplit, commitOf, makeJudge, spread } from '../lib/judge-pass.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const K = 5;
@@ -26,11 +27,14 @@ const ENDPOINT =
 const VAULT = process.env.VAULT_PATH ?? join(homedir(), 'Knowledge');
 
 function parseArgs(argv) {
-  const out = { rerank: false, only: null, json: false };
+  const out = { rerank: false, only: null, json: false, judge: false, repeats: 1, limit: 0 };
   for (let i = 2; i < argv.length; i += 1) {
     if (argv[i] === '--rerank') out.rerank = true;
     else if (argv[i] === '--class') out.only = argv[++i];
     else if (argv[i] === '--json') out.json = true;
+    else if (argv[i] === '--judge') out.judge = true;
+    else if (argv[i] === '--repeats') out.repeats = Math.max(1, Number(argv[++i]));
+    else if (argv[i] === '--limit') out.limit = Number(argv[++i]);
   }
   return out;
 }
@@ -64,12 +68,12 @@ async function vaultCommit() {
   }
 }
 
-async function searchOnce(query, rerank) {
+async function searchOnce(query, rerank, k = K) {
   const t0 = performance.now();
   const res = await fetch(`${ENDPOINT}/search`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, k: K, rerank }),
+    body: JSON.stringify({ query, k, rerank }),
   });
   if (!res.ok) throw new Error(`watcher returned ${res.status} for: ${query}`);
   const json = await res.json();
@@ -126,7 +130,10 @@ async function main() {
   const payload = JSON.parse(await readFile(join(HERE, 'queries.json'), 'utf8'));
   let queries = payload.queries;
   if (args.only) queries = queries.filter((q) => q.class === args.only);
+  if (args.limit > 0) queries = queries.slice(0, args.limit);
   if (queries.length === 0) throw new Error(`no queries for class '${args.only}'`);
+  const judge = args.judge ? await makeJudge() : null;
+  const judgedRuns = Array.from({ length: judge ? args.repeats : 0 }, () => []);
 
   const stems = await vaultStems();
   const dangling = [...new Set(queries.map((q) => q.expected).filter((e) => !stems.has(e)))];
@@ -142,8 +149,24 @@ async function main() {
 
   const rows = [];
   for (const q of queries) {
-    const { hits, latencyMs } = await searchOnce(q.query, args.rerank);
+    const { hits: fetched, latencyMs } = await searchOnce(
+      q.query,
+      args.rerank,
+      judge ? judge.fetchK : K,
+    );
+    const hits = fetched.slice(0, K);
     rows.push({ ...q, rank: rankOf(hits, q.expected), returned: hits.map(stemOf), latencyMs });
+    for (const run of judgedRuns) {
+      const j = await judge.run(q.query, fetched, (file) => readFile(join(VAULT, file), 'utf8'));
+      run.push({
+        ...q,
+        rank: rankOf(j.hits, q.expected),
+        returned: j.hits.map(stemOf),
+        judged: j.judged,
+        answered: j.answered,
+        hasEvidence: q.class !== 'negation-and-absence',
+      });
+    }
   }
 
   const byClass = (args.only ? [args.only] : CLASSES).map((c) => [
@@ -169,13 +192,66 @@ async function main() {
     }
   }
 
+  const judgedSummaries = judgedRuns.map((run) => summarise(run));
+  if (judge) {
+    lines.push('', '## Judged', '');
+    lines.push(`- judge model: ${judge.model}`, `- date: ${new Date().toISOString()}`);
+    lines.push(`- metalmind commit: ${commitOf(HERE)}`);
+    if (judge.off) lines.push('- unjudged: judge switched off');
+    lines.push(`- repeats: ${judgedRuns.length}`, '');
+    judgedRuns.forEach((run, i) => {
+      lines.push(`### Judged run ${i + 1} (${run.filter((r) => !r.judged).length} unjudged)`, '');
+      renderTable(
+        lines,
+        (args.only ? [args.only] : CLASSES).map((c) => [
+          c,
+          summarise(run.filter((r) => r.class === c)),
+        ]),
+        judgedSummaries[i],
+      );
+      lines.push('');
+    });
+    if (judgedRuns.length > 1) {
+      lines.push('### Spread across judged runs (lowest to highest)', '');
+      for (const m of ['hitAt1', 'hitAt3', 'hitAt5', 'mrr', 'ndcgAt5']) {
+        const s = spread(judgedSummaries.map((x) => x[m]));
+        lines.push(`- ${m}: ${s ? `${s.min.toFixed(3)} to ${s.max.toFixed(3)}` : '-'}`);
+      }
+      lines.push('');
+    }
+    lines.push('### Answered check (judged run 1)', '');
+    for (const [group, c] of Object.entries(answeredSplit(judgedRuns[0]))) {
+      lines.push(`- ${group}: yes ${c.yes}, no ${c.no}, unsure ${c.unsure}, none ${c.none}`);
+    }
+  }
+
   const md = `${lines.join('\n')}\n`;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  await writeFile(join(HERE, 'results', `adversarial-${stamp}.md`), md);
+  const outDir = judge ? join(HERE, 'results', 'judged') : join(HERE, 'results');
+  await mkdir(outDir, { recursive: true });
+  await writeFile(join(outDir, `adversarial-${stamp}.md`), md);
   if (args.json) {
     await writeFile(
-      join(HERE, 'results', `adversarial-${stamp}.json`),
-      `${JSON.stringify({ rows, byClass, overall }, null, 2)}\n`,
+      join(outDir, `adversarial-${stamp}.json`),
+      `${JSON.stringify(
+        judge
+          ? {
+              rows,
+              byClass,
+              overall,
+              judge: {
+                model: judge.model,
+                date: new Date().toISOString(),
+                commit: commitOf(HERE),
+                repeats: judgedRuns.length,
+              },
+              judgedRuns,
+              judgedSummaries,
+            }
+          : { rows, byClass, overall },
+        null,
+        2,
+      )}\n`,
     );
   }
   process.stdout.write(`\n${md}`);
