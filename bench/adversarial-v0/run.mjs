@@ -7,7 +7,13 @@ import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { answeredSplit, commitOf, makeJudge, spread } from '../lib/judge-pass.mjs';
+import {
+  answeredSplit,
+  commitOf,
+  makeJudge,
+  recordJudgeTrace,
+  spread,
+} from '../lib/judge-pass.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const K = 5;
@@ -165,6 +171,7 @@ async function main() {
         judged: j.judged,
         answered: j.answered,
         hasEvidence: q.class !== 'negation-and-absence',
+        ...recordJudgeTrace(fetched.map(stemOf), j, q.expected),
       });
     }
   }
@@ -230,7 +237,7 @@ async function main() {
   const outDir = judge ? join(HERE, 'results', 'judged') : join(HERE, 'results');
   await mkdir(outDir, { recursive: true });
   await writeFile(join(outDir, `adversarial-${stamp}.md`), md);
-  if (args.json) {
+  if (args.json || judge) {
     await writeFile(
       join(outDir, `adversarial-${stamp}.json`),
       `${JSON.stringify(
@@ -244,6 +251,8 @@ async function main() {
                 date: new Date().toISOString(),
                 commit: commitOf(HERE),
                 repeats: judgedRuns.length,
+                keepAt: 1.0,
+                k: K,
               },
               judgedRuns,
               judgedSummaries,

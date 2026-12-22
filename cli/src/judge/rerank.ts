@@ -13,6 +13,12 @@ export const ANSWERED_NO = 0.3;
 
 type Hit = Record<string, unknown>;
 
+export interface ScoredHit {
+  file: unknown;
+  score: number;
+  kept: boolean;
+}
+
 export interface JudgedHits {
   hits: Hit[];
   kept: number;
@@ -22,6 +28,7 @@ export interface JudgedHits {
   results: JudgeResult[];
   latency_ms: number;
   answered?: number;
+  scored?: ScoredHit[];
 }
 
 /** batched: every hit in one request (cheap, answers may see each other);
@@ -180,6 +187,11 @@ export async function judgeHits(opts: {
   const tail = {
     results,
     latency_ms,
+    scored: scored.map((s) => ({
+      file: opts.hits[s.i]?.file,
+      score: s.score,
+      kept: s.score >= KEEP_AT,
+    })),
     ...(noul?.type === 'noul' ? { answered: noul.noul } : {}),
   };
   if (kept.length === 0)

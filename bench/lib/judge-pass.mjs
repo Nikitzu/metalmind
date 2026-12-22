@@ -10,6 +10,18 @@ export function spread(values) {
   return { min: Math.min(...nums), max: Math.max(...nums) };
 }
 
+export function recordJudgeTrace(engineIds, judged, expected) {
+  const expectedIds = Array.isArray(expected) ? expected : [expected];
+  const scored = Array.isArray(judged.scored) ? judged.scored : null;
+  return {
+    engine: engineIds,
+    scores: scored ? scored.map((s) => s.score) : null,
+    kept: scored ? scored.flatMap((s, i) => (s.kept ? [engineIds[i]] : [])) : [],
+    expected: expectedIds,
+    evidence: engineIds.filter((id) => expectedIds.includes(id)),
+  };
+}
+
 export function answeredSplit(records) {
   const out = {};
   for (const r of records) {
@@ -58,7 +70,7 @@ export async function makeJudge() {
     model,
     off,
     async run(query, hits, readNote) {
-      const plain = { hits: hits.slice(0, 5), judged: false, answered: null };
+      const plain = { hits: hits.slice(0, 5), judged: false, answered: null, scored: null };
       if (off) return plain;
       try {
         const r = await rerank.judgeHits({
@@ -72,6 +84,7 @@ export async function makeJudge() {
           hits: r.judged ? r.hits : hits.slice(0, 5),
           judged: r.judged,
           answered: r.answered === undefined ? null : rerank.answeredWord(r.answered),
+          scored: r.judged ? (r.scored ?? null) : null,
         };
       } catch {
         return plain;
