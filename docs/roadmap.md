@@ -8,14 +8,16 @@ group: Going further
 
 > What's being worked on, what's next, and what isn't planned. Updated at each release.
 >
-> **Last updated:** 2026-12-21 · **Current release:** v1.5.0
+> **Last updated:** 2026-12-22 · **Current release:** v1.6.0
 
 metalmind is maintained by one person. This page exists so that's a known
 quantity rather than a guess: you can see what's coming, what's stalled, and
 what has been ruled out.
 
-## Shipped since the last update (v1.1.0 to v1.5.0)
+## Shipped since the last update (v1.1.0 to v1.6.0)
 
+- **Grok Build as a host (1.6.0).** `metalmind init --host grok` gives Grok the recall rules and the skills in its own folders, and Antigravity is set up by `init` when only its CLI is installed. See [Grok](hosts/grok.md) and [Antigravity](hosts/antigravity.md).
+- **Judged recall keeps a full list when the answer is not found (1.6.0).** The hits the judge kept come first and the rest are filled from the engine's order, marked as not judged. A recorded judged pass on LongMemEval showed that dropping every low-scored hit lost a third of the correct ones.
 - **Recall as of a day (1.5.0).** `tap copper --as-of 2026-04-22` answers with what the vault held that day, from `created:` and `superseded_at:`; needs engine 1.2.0. See [recall](commands/recall.md).
 - **Consolidation (1.5.0).** `metalmind consolidate` proposes merging notes that say the same thing and points out files that moved, judged, applied one at a time, never deleting. See [consolidate](commands/consolidate.md).
 - **Recall says whether it answered (1.4.0).** With the judge on, recall ends with `answered: yes`, `no` or `unsure`, from the same request that reorders the hits, and the recall audit counts unanswered recalls per week. A consistency bench measures how often each judge changes its mind when asked again.
@@ -44,7 +46,7 @@ one, not just the diff. Every performance claim traces to a harness in
 
 ## Now
 
-**Judge numbers on data nobody here wrote.** Both third-party benches now take `--judge` (1.5.0). On the adversarial set the judge raised hit@1 from 46% to 61-62% over two runs; the LongMemEval judged run and the `--as-of` measurement on its knowledge-update and temporal-reasoning questions are next.
+**Judge numbers on data nobody here wrote.** Both third-party benches now take `--judge` (1.5.0). On the adversarial set the judge raised hit@1 from 46% to 61-62% over two runs; the LongMemEval judged run and the `--as-of` measurement are done, and a simulator now replays drop rules on a recorded run with no judge call (`bench/longmemeval/simulate.mjs`). Next is the same replay on the adversarial set before the keep threshold itself is touched.
 
 ## Next
 

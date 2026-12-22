@@ -6,7 +6,7 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
-## Unreleased
+## 1.6.0 - 2026-12-22
 
 ### Added
 

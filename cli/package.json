@@ -1,6 +1,6 @@
 {
   "name": "metalmind",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Memory for coding agents: notes and decisions in a plain markdown vault on your machine, recalled before the agent works. For Claude Code, Codex, Cursor and Claude Desktop.",
   "license": "MIT",
   "repository": {
