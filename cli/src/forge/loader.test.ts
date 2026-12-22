@@ -25,6 +25,7 @@ describe('forge loader', () => {
   let cacheDir: string;
   let repoA: string;
   let repoB: string;
+  let originalShelf: string | undefined;
 
   beforeEach(async () => {
     tmp = await mkdtemp(join(tmpdir(), 'metalmind-loader-'));
@@ -33,9 +34,15 @@ describe('forge loader', () => {
     repoB = join(tmp, 'repo-b');
     await mkdir(repoA, { recursive: true });
     await mkdir(repoB, { recursive: true });
+    originalShelf = process.env.METALMIND_SHELF_DIR;
+    const shelfDir = join(tmp, 'specs');
+    await mkdir(shelfDir, { recursive: true });
+    process.env.METALMIND_SHELF_DIR = shelfDir;
   });
 
   afterEach(async () => {
+    if (originalShelf === undefined) delete process.env.METALMIND_SHELF_DIR;
+    else process.env.METALMIND_SHELF_DIR = originalShelf;
     await rm(tmp, { recursive: true, force: true });
   });
 
@@ -78,7 +85,7 @@ describe('forge loader', () => {
     await writeSymbols(repoB, ['AuthService']);
 
     const group: ForgeGroup = { repos: [repoA, repoB] };
-    const merged = await buildMergedGraph(group);
+    const merged = await buildMergedGraph(group, { cacheDir });
 
     expect(merged.nodeCount).toBe(2);
     expect(merged.nodes.map((n) => n.label)).toEqual(['AuthService', 'AuthService']);
@@ -90,7 +97,7 @@ describe('forge loader', () => {
   it('skips repos with no extractable symbols', async () => {
     await writeSymbols(repoA, ['AuthService']);
     const group: ForgeGroup = { repos: [repoA, repoB] };
-    const merged = await buildMergedGraph(group);
+    const merged = await buildMergedGraph(group, { cacheDir });
     expect(merged.nodeCount).toBe(1);
   });
 
