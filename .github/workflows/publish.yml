@@ -27,7 +27,7 @@ jobs:
   publish:
     # Linux because the package is plain JavaScript and macOS arm64 runners are
     # often unavailable for minutes, which would stall a release. macOS coverage
-    # stays in ci.yml and clean-install.yml on every PR and push to main.
+    # stays in ci.yml on every PR and push to main, and in clean-install.yml nightly.
     runs-on: ubuntu-latest
     permissions:
       contents: read
