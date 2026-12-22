@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   installCodex: vi.fn(),
   installCursor: vi.fn(),
   installAntigravity: vi.fn(),
+  installGrok: vi.fn(),
   stampClaudeDesktop: vi.fn(),
 }));
 
@@ -65,6 +66,10 @@ vi.mock('../install/output-style-cleanup.js', () => ({ cleanupOutputStyle: vi.fn
 vi.mock('../install/codex.js', () => ({ installCodex: m.installCodex }));
 vi.mock('../install/cursor.js', () => ({ installCursor: m.installCursor }));
 vi.mock('../install/antigravity.js', () => ({ installAntigravity: m.installAntigravity }));
+vi.mock('../install/grok.js', () => ({
+  installGrok: m.installGrok,
+  GROK_READS_CLAUDE_FILES: "Grok reads metalmind from Claude Code's files",
+}));
 vi.mock('../install/claude-desktop.js', () => ({ stampClaudeDesktop: m.stampClaudeDesktop }));
 vi.mock('../install/auto-stamp.js', () => ({ writeStampedVersion: vi.fn() }));
 vi.mock('./index-cmd.js', () => ({
@@ -147,5 +152,84 @@ describe('stamp keeps the compaction hooks in line with the config', () => {
     const { stamp } = await import('./stamp.js');
     await stamp({ noPrompt: true });
     expect(m.applyCaptureHooks).toHaveBeenCalledWith(expected);
+  });
+});
+
+describe('stamp writes Antigravity files', () => {
+  beforeEach(() => {
+    for (const fn of Object.values(m)) fn.mockClear();
+    m.readConfig.mockResolvedValue({
+      vaultPath: '/vault',
+      flavor: 'classic',
+      hosts: ['antigravity'],
+      recall: { defaultTier: 'fast', httpEndpoint: null },
+      skills: { eodHook: true, notifications: true },
+      install: { profile: 'core', teams: false },
+    });
+    m.promptHosts.mockResolvedValue({ cancelled: false, hosts: ['antigravity'] });
+    m.installAntigravity.mockResolvedValue({ agentsMd: 'created', skills: ['metalmind-recall'] });
+  });
+
+  it('calls installAntigravity when antigravity is chosen', async () => {
+    const { stamp } = await import('./stamp.js');
+    await stamp({ noPrompt: true, skipWatcher: true });
+    expect(m.installAntigravity).toHaveBeenCalled();
+  });
+});
+
+describe('stamp Grok host', () => {
+  beforeEach(() => {
+    for (const fn of Object.values(m)) fn.mockClear();
+    m.readConfig.mockResolvedValue({
+      vaultPath: '/vault',
+      flavor: 'classic',
+      hosts: ['grok'],
+      recall: { defaultTier: 'fast', httpEndpoint: null },
+      skills: { eodHook: true, notifications: true },
+      install: { profile: 'core', teams: false },
+    });
+    m.installGrok.mockResolvedValue({ skipped: false, skills: ['metalmind-recall'] });
+  });
+
+  it('calls installGrok when grok is chosen', async () => {
+    m.promptHosts.mockResolvedValue({ cancelled: false, hosts: ['grok'] });
+    const { stamp } = await import('./stamp.js');
+    await stamp({ noPrompt: true, skipWatcher: true });
+    expect(m.installGrok).toHaveBeenCalled();
+  });
+
+  it('prints that Grok reads Claude files when both hosts are chosen', async () => {
+    m.promptHosts.mockResolvedValue({ cancelled: false, hosts: ['claude', 'grok'] });
+    m.installGrok.mockResolvedValue({ skipped: true, skills: [] });
+    m.readConfig.mockResolvedValue({
+      vaultPath: '/vault',
+      flavor: 'classic',
+      hosts: ['claude', 'grok'],
+      recall: { defaultTier: 'fast', httpEndpoint: null },
+      memoryRouting: 'vault-only',
+      skills: { eodHook: false, notifications: false },
+      judge: { enabled: false, model: 'jev-1.13.0', logContent: false },
+      install: { profile: 'core', teams: false },
+      outputStylePriorValue: null,
+    });
+    const templates = await import('../install/templates.js');
+    vi.mocked(templates.copyClaudeTemplates).mockResolvedValue({ copied: [] } as never);
+    vi.mocked(templates.stampClaudeMd).mockResolvedValue({ blockAction: 'unchanged' } as never);
+    vi.mocked(templates.copyClaudeHooks).mockResolvedValue({
+      hookCommand: 'bash x',
+      action: 'unchanged',
+    } as never);
+    const settings = await import('../install/settings.js');
+    vi.mocked(settings.applyMemoryRouting).mockResolvedValue({ changed: false } as never);
+    vi.mocked(settings.applyMetalmindSessionStartHook).mockResolvedValue({
+      changed: false,
+    } as never);
+    const style = await import('../install/output-style-cleanup.js');
+    vi.mocked(style.cleanupOutputStyle).mockResolvedValue({ cleaned: false } as never);
+    const { log } = await import('@clack/prompts');
+    const { stamp } = await import('./stamp.js');
+    await stamp({ noPrompt: true, skipWatcher: true });
+    expect(m.installGrok).toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith("Grok reads metalmind from Claude Code's files");
   });
 });

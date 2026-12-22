@@ -36,6 +36,7 @@ describe('promptHosts', () => {
         codex: false,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
     });
@@ -51,6 +52,7 @@ describe('promptHosts', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       forced: ['codex'],
@@ -66,6 +68,7 @@ describe('promptHosts', () => {
         codex: false,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       forced: ['codex'],
@@ -81,6 +84,7 @@ describe('promptHosts', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       preChecked: ['codex'],
@@ -97,6 +101,7 @@ describe('promptHosts', () => {
         codex: false,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       preChecked: ['codex'],
@@ -114,6 +119,7 @@ describe('promptHosts', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       preChecked: ['claude'],
@@ -132,6 +138,7 @@ describe('promptHosts', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       isTTY: true,
@@ -148,6 +155,7 @@ describe('promptHosts', () => {
         codex: false,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': true,
       },
       isTTY: true,
@@ -163,6 +171,7 @@ describe('promptHosts', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       preChecked: ['claude'],
@@ -180,12 +189,13 @@ describe('promptHosts', () => {
         codex: true,
         cursor: true,
         antigravity: false,
+        grok: true,
         'claude-desktop': true,
       },
       isTTY: false,
     });
     expect(multiselect).not.toHaveBeenCalled();
-    expect(result).toEqual({ hosts: ['codex', 'cursor'], cancelled: false });
+    expect(result).toEqual({ hosts: ['codex', 'cursor', 'grok'], cancelled: false });
   });
 
   it('cancellation returns { hosts: [], cancelled: true }', async () => {
@@ -200,6 +210,7 @@ describe('promptHosts', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       },
       isTTY: true,

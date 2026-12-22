@@ -8,6 +8,14 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ## Unreleased
 
+### Added
+
+- **Grok Build is a host.** `metalmind init --host grok` writes the recall rules to `~/.grok/rules/metalmind.md` and the metalmind skills under `~/.grok/skills/`. If Claude Code is also chosen, Grok already reads those files from `~/.claude`, so metalmind skips the Grok copies and says so. Stamp writes the Grok files later if Claude is no longer a host. Uninstall removes only the Grok rules file and the metalmind skill folders.
+
+### Fixed
+
+- **Antigravity CLI is detected and stamped on init.** A machine with only `~/.gemini/antigravity-cli` is offered as Antigravity, and `metalmind init --host antigravity` now writes the same `~/.gemini/AGENTS.md` block and skills that stamp writes. `doctor --deep` reports the Antigravity stamp.
+
 ### Changed
 
 - **Judged recall fills from the engine when the answer is not found.** With the judge on, hits below the keep threshold are still dropped when the answered check says yes. When it says no, unsure, or does not come back, recall keeps the judged hits first and fills the rest of the list from the engine order. A filled hit prints like a plain hit, without a judge mark. When the list was filled, the tail says so, for example `judged: 1 of 10 kept; the other 4 shown are the engine's top hits, not judged related`. If nothing is kept, recall still shows the unjudged top hits.

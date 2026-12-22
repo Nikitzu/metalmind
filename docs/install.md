@@ -6,7 +6,7 @@ group: Start
 
 # Install
 
-metalmind runs on macOS and Linux (WSL2 works). It needs Python, `uv`, `git` and at least one supported host: Claude Code, Codex CLI, Cursor or Antigravity.
+metalmind runs on macOS and Linux (WSL2 works). It needs Python, `uv`, `git` and at least one supported host: Claude Code, Codex CLI, Cursor, Antigravity or Grok Build.
 
 ```bash
 npm install -g metalmind

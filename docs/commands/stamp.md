@@ -17,7 +17,7 @@ You rarely need to run it yourself. After an upgrade, the next metalmind command
 
 | Flag | What it does |
 |---|---|
-| `--host <host>` | Stamp only these hosts: `claude`, `codex`, `cursor`, `antigravity`, `claude-desktop`, `both` or `all` |
+| `--host <host>` | Stamp only these hosts: `claude`, `codex`, `cursor`, `antigravity`, `grok`, `claude-desktop`, `both` or `all` |
 | `--no-prompt` | Reuse the hosts chosen last time, without asking |
 | `--with-mcp` | Also register `metalmind mcp` in Codex (off by default) |
 | `--skip-watcher` | Leave the engine and the watcher service as they are |

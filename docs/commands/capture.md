@@ -36,6 +36,6 @@ Before anything is stored, each decision is checked for things that look like a 
 
 ## Other hosts
 
-Codex, Cursor, Antigravity and Claude Desktop have no way to add to a compaction summary, so nothing is captured there. `/save` remains the way to keep a decision from those sessions.
+Codex, Cursor, Antigravity, Grok and Claude Desktop have no way to add to a compaction summary, so nothing is captured there. `/save` remains the way to keep a decision from those sessions.
 
 `capture off` removes the hooks and leaves anything already captured waiting.

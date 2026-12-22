@@ -14,6 +14,7 @@ import {
   upgradeEngineInPlace,
   upgradeReport,
 } from '../install/engine-migration.js';
+import { GROK_READS_CLAUDE_FILES, installGrok } from '../install/grok.js';
 import { hostsToPersist, promptHosts } from '../install/host-prompt.js';
 import { cleanupOutputStyle } from '../install/output-style-cleanup.js';
 import {
@@ -190,6 +191,22 @@ export async function stamp(opts: StampOptions = {}): Promise<void> {
     });
     log.info(`  ~/.gemini/AGENTS.md: ${agy.agentsMd}`);
     log.info(`  skills (~/.gemini/config/skills): ${agy.skills.join(', ')}`);
+  }
+
+  if (chosenHosts.includes('grok')) {
+    log.step('Grok Build');
+    const grok = await installGrok({
+      vaultPath: config.vaultPath,
+      flavor: config.flavor,
+      hosts: chosenHosts,
+      eodHook: config.skills.eodHook,
+      notifications: config.skills.notifications,
+    });
+    if (grok.skipped) log.info(GROK_READS_CLAUDE_FILES);
+    else {
+      log.info('  ~/.grok/rules/metalmind.md written');
+      log.info(`  skills (~/.grok/skills): ${grok.skills.join(', ')}`);
+    }
   }
 
   if (chosenHosts.includes('claude-desktop')) await stampClaudeDesktop(pkg.version);

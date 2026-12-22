@@ -584,3 +584,68 @@ describe('checkUpgradeState', () => {
     expect(types?.detail).toContain('backfill-type --from-folder');
   });
 });
+
+describe('checkAntigravityInstall', () => {
+  let geminiDir: string;
+
+  beforeEach(async () => {
+    geminiDir = await mkdtemp(join(tmpdir(), 'mm-agy-doctor-'));
+  });
+
+  afterEach(async () => {
+    await rm(geminiDir, { recursive: true, force: true });
+  });
+
+  it('passes when AGENTS.md has the block and the recall skill is present', async () => {
+    await writeFile(
+      join(geminiDir, 'AGENTS.md'),
+      '<!-- metalmind:antigravity:agents:begin -->\nrules\n<!-- metalmind:antigravity:agents:end -->\n',
+      'utf8',
+    );
+    await mkdir(join(geminiDir, 'config', 'skills', 'metalmind-recall'), { recursive: true });
+    await writeFile(
+      join(geminiDir, 'config', 'skills', 'metalmind-recall', 'SKILL.md'),
+      '---\nname: metalmind-recall\n---\n',
+      'utf8',
+    );
+    const { checkAntigravityInstall } = await import('./doctor.js');
+    const res = await checkAntigravityInstall({ geminiDir });
+    expect(res.every((c) => c.ok)).toBe(true);
+  });
+
+  it('fails when the Antigravity stamp is missing', async () => {
+    const { checkAntigravityInstall } = await import('./doctor.js');
+    const res = await checkAntigravityInstall({ geminiDir });
+    expect(res.some((c) => !c.ok)).toBe(true);
+  });
+});
+
+describe('checkGrokInstall', () => {
+  let grokDir: string;
+
+  beforeEach(async () => {
+    grokDir = await mkdtemp(join(tmpdir(), 'mm-grok-doctor-'));
+  });
+
+  afterEach(async () => {
+    await rm(grokDir, { recursive: true, force: true });
+  });
+
+  it('passes when Claude is also a host, without requiring Grok files', async () => {
+    const { checkGrokInstall } = await import('./doctor.js');
+    const res = await checkGrokInstall({ grokDir, claudeAlsoHost: true });
+    expect(res).toEqual([
+      {
+        name: 'grok-via-claude',
+        ok: true,
+        detail: "Grok reads metalmind from Claude Code's files",
+      },
+    ]);
+  });
+
+  it('fails when grok-only files are missing', async () => {
+    const { checkGrokInstall } = await import('./doctor.js');
+    const res = await checkGrokInstall({ grokDir });
+    expect(res.some((c) => !c.ok)).toBe(true);
+  });
+});
