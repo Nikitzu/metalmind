@@ -37,23 +37,37 @@ describe('judge policies', () => {
     assert.deepEqual(applyPolicy(qDropEvidence, 'plain'), ['gold.md', 'other.md', 'noise.md']);
   });
 
-  it('current drops under KEEP_AT and orders by score', () => {
+  it('drop-only drops under KEEP_AT and orders by score', () => {
     assert.equal(KEEP_AT, 1.0);
-    assert.deepEqual(applyPolicy(qDropEvidence, 'current'), ['other.md', 'noise.md']);
+    assert.deepEqual(applyPolicy(qDropEvidence, 'drop-only'), ['other.md', 'noise.md']);
+  });
+
+  it('drop-only falls back to the engine order when nothing is kept', () => {
+    const none = { ...qDropEvidence, scores: [0.2, 0.1, 0.0] };
+    assert.deepEqual(applyPolicy(none, 'drop-only'), ['gold.md', 'other.md', 'noise.md']);
+  });
+
+  it('current fills from the engine order when answered is not yes', () => {
+    assert.deepEqual(applyPolicy(qDropEvidence, 'current'), ['other.md', 'noise.md', 'gold.md']);
+    assert.deepEqual(applyPolicy(qKeepEvidence, 'current'), ['gold.md']);
+  });
+
+  it('current fills when answered is unsure or missing', () => {
+    assert.deepEqual(applyPolicy({ ...qDropEvidence, answered: 'unsure' }, 'current'), [
+      'other.md',
+      'noise.md',
+      'gold.md',
+    ]);
+    assert.deepEqual(applyPolicy({ ...qDropEvidence, answered: null }, 'current'), [
+      'other.md',
+      'noise.md',
+      'gold.md',
+    ]);
   });
 
   it('current falls back to the engine order when nothing is kept', () => {
     const none = { ...qDropEvidence, scores: [0.2, 0.1, 0.0] };
     assert.deepEqual(applyPolicy(none, 'current'), ['gold.md', 'other.md', 'noise.md']);
-  });
-
-  it('fill-when-not-yes restores engine hits only when answered is not yes', () => {
-    assert.deepEqual(applyPolicy(qDropEvidence, 'fill-when-not-yes'), [
-      'other.md',
-      'noise.md',
-      'gold.md',
-    ]);
-    assert.deepEqual(applyPolicy(qKeepEvidence, 'fill-when-not-yes'), ['gold.md']);
   });
 
   it('fill-always puts kept hits first, then the engine order', () => {
@@ -83,7 +97,12 @@ describe('judge policies', () => {
       'noise.md',
       'gold.md',
     ]);
-    assert.deepEqual(applyPolicy(qDropEvidence, 'current', { keepAt: 1.2 }), ['other.md']);
+    assert.deepEqual(applyPolicy(qDropEvidence, 'current', { keepAt: 1.2 }), [
+      'other.md',
+      'gold.md',
+      'noise.md',
+    ]);
+    assert.deepEqual(applyPolicy(qDropEvidence, 'drop-only', { keepAt: 1.2 }), ['other.md']);
   });
 });
 
@@ -124,6 +143,22 @@ describe('simulatePayload', () => {
       { id: 'q-drop', type: 'single-session-user', rank: 1 },
       { id: 'q-keep', type: 'knowledge-update', rank: 1 },
     ],
+    judge: { rule: 'current' },
+    judgedRuns: [[{ ...judgedDrop, rank: 3 }, judgedKeep]],
+    judgedSummaries: [
+      {
+        byType: {
+          'knowledge-update': tableOf([{ rank: 1 }]),
+          'single-session-user': tableOf([{ rank: 3 }]),
+        },
+        overall: tableOf([{ rank: 3 }, { rank: 1 }]),
+      },
+    ],
+  };
+
+  const oldPayload = {
+    ...payload,
+    judge: { keepAt: 1.0 },
     judgedRuns: [[judgedDrop, judgedKeep]],
     judgedSummaries: [
       {
@@ -142,6 +177,14 @@ describe('simulatePayload', () => {
     assert.deepEqual(sim.policies.current.byType, payload.judgedSummaries[0].byType);
   });
 
+  it('replays drop-only as the judged table of a file recorded before fill', () => {
+    const sim = simulatePayload(oldPayload);
+    assert.equal(sim.recordedRule, 'drop-only');
+    assert.deepEqual(sim.policies['drop-only'].overall, oldPayload.judgedSummaries[0].overall);
+    assert.deepEqual(sim.policies['drop-only'].byType, oldPayload.judgedSummaries[0].byType);
+    assert.notDeepEqual(sim.policies.current.overall, oldPayload.judgedSummaries[0].overall);
+  });
+
   it('replays plain as the plain table recorded in the same file', () => {
     const sim = simulatePayload(payload);
     assert.equal(sim.policies.plain.overall.hitAt1, payload.overall.hitAt1);
@@ -151,10 +194,10 @@ describe('simulatePayload', () => {
     assert.equal(sim.policies.plain.byType['single-session-user'].hitAt1, 1);
   });
 
-  it('lets fill-when-not-yes recover the dropped evidence hit', () => {
+  it('lets current recover the dropped evidence hit that drop-only misses', () => {
     const sim = simulatePayload(payload);
-    assert.equal(sim.policies['fill-when-not-yes'].overall.hitAt5, 1);
-    assert.equal(sim.policies.current.overall.hitAt5, 0.5);
+    assert.equal(sim.policies.current.overall.hitAt5, 1);
+    assert.equal(sim.policies['drop-only'].overall.hitAt5, 0.5);
   });
 
   it('groups adversarial records by class', () => {

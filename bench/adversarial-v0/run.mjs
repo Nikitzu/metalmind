@@ -253,6 +253,7 @@ async function main() {
                 repeats: judgedRuns.length,
                 keepAt: 1.0,
                 k: K,
+                rule: 'current',
               },
               judgedRuns,
               judgedSummaries,

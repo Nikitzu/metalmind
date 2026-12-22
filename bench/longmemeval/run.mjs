@@ -598,6 +598,7 @@ async function main() {
       repeats: judgedRuns.length,
       keepAt: 1.0,
       k: K,
+      rule: 'current',
     };
     payload.judgedRuns = judgedRuns;
     payload.judgedSummaries = judgedSummaries;

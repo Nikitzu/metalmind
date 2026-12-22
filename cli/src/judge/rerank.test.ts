@@ -34,6 +34,7 @@ describe('judgeHits', () => {
         h0: { type: 'score' as const, score: 0.4, probabilities: {}, confidence: 0.9 },
         h1: { type: 'score' as const, score: 1.8, probabilities: {}, confidence: 0.9 },
         h2: { type: 'score' as const, score: 1.1, probabilities: {}, confidence: 0.9 },
+        answered: { type: 'noul' as const, noul: 0.91 },
       },
     }));
     const res = await judgeHits({ query: 'q', hits, k: 5, judge });
@@ -73,6 +74,7 @@ describe('judgeHits', () => {
         h0: { type: 'score' as const, score: 0.4, probabilities: {}, confidence: 0.9 },
         h1: { type: 'score' as const, score: 1.8, probabilities: {}, confidence: 0.9 },
         h2: { type: 'score' as const, score: 1.1, probabilities: {}, confidence: 0.9 },
+        answered: { type: 'noul' as const, noul: 0.91 },
       },
     }));
     const res = await judgeHits({ query: 'q', hits, k: 5, judge });
@@ -132,6 +134,8 @@ describe('judgeHits in each mode', () => {
   it('sends one request per hit and reads each answer by its own id', async () => {
     const judge = vi.fn(async ({ questions }: { questions: Record<string, unknown> }) => {
       const id = Object.keys(questions)[0] as string;
+      if (id === 'answered')
+        return { answers: { answered: { type: 'noul' as const, noul: 0.91 } } };
       const score = id === 'h1' ? 1.9 : 0.3;
       return {
         answers: { [id]: { type: 'score' as const, score, probabilities: {}, confidence: 0.9 } },
@@ -199,5 +203,134 @@ describe('formatJudgedTail', () => {
     expect(formatJudgedTail({ kept: 0, total: 10, judged: true })).toBe(
       'judged: 0 of 10 answer this; showing the unjudged top hits',
     );
+  });
+  it('says when the rest of the printed list was filled from the engine', () => {
+    expect(formatJudgedTail({ kept: 1, total: 10, judged: true, filled: 4, answered: 0.1 })).toBe(
+      "judged: 1 of 10 kept; the other 4 shown are the engine's top hits, not judged related\nanswered: no",
+    );
+  });
+  it('keeps the yes tail byte-for-byte when nothing was filled', () => {
+    expect(formatJudgedTail({ kept: 1, total: 10, judged: true, filled: 0, answered: 0.91 })).toBe(
+      'judged: 1 of 10 kept\nanswered: yes',
+    );
+  });
+});
+
+function scoreAnswer(score: number) {
+  return { type: 'score' as const, score, probabilities: {}, confidence: 0.9 };
+}
+
+function judgeWith(scores: number[], noul?: number) {
+  return vi.fn(async () => ({
+    answers: {
+      ...Object.fromEntries(scores.map((score, i) => [`h${i}`, scoreAnswer(score)])),
+      ...(noul === undefined ? {} : { answered: { type: 'noul' as const, noul } }),
+    },
+  }));
+}
+
+describe('judgeHits fill when the answer is not found', () => {
+  const five = [
+    { file: 'A.md', text: 'alpha', score: 0.5 },
+    { file: 'B.md', text: 'beta', score: 0.4 },
+    { file: 'C.md', text: 'gamma', score: 0.3 },
+    { file: 'D.md', text: 'delta', score: 0.2 },
+    { file: 'E.md', text: 'epsilon', score: 0.1 },
+  ];
+
+  it('keeps only judged hits when answered is yes', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 5,
+      judge: judgeWith([0.4, 1.8, 1.1, 0.2, 0.9], 0.91),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['B.md', 'C.md']);
+    expect(res.hits[0].judge).toEqual({ score: 1.8, level: 'answers' });
+    expect(res.hits[1].judge).toEqual({ score: 1.1, level: 'related' });
+    expect(res.kept).toBe(2);
+  });
+
+  it('fills remaining places from the engine order when answered is no', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 5,
+      judge: judgeWith([0.4, 1.8, 1.1, 0.2, 0.9], 0.1),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['B.md', 'C.md', 'A.md', 'D.md', 'E.md']);
+    expect(res.hits[0].judge).toEqual({ score: 1.8, level: 'answers' });
+    expect(res.hits[1].judge).toEqual({ score: 1.1, level: 'related' });
+    expect(res.hits[2].judge).toBeUndefined();
+    expect(res.hits[3].judge).toBeUndefined();
+    expect(res.hits[4].judge).toBeUndefined();
+    expect(res.kept).toBe(2);
+    expect(res.filled).toBe(3);
+    expect(formatJudgedTail(res)).toBe(
+      "judged: 2 of 5 kept; the other 3 shown are the engine's top hits, not judged related\nanswered: no",
+    );
+  });
+
+  it('fills when answered is unsure', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 4,
+      judge: judgeWith([0.4, 1.8, 1.1, 0.2, 0.9], 0.5),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['B.md', 'C.md', 'A.md', 'D.md']);
+  });
+
+  it('fills when the answered verdict is missing', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 4,
+      judge: judgeWith([0.4, 1.8, 1.1, 0.2, 0.9]),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['B.md', 'C.md', 'A.md', 'D.md']);
+  });
+
+  it('falls back to the engine top-k when nothing is kept, even if answered is no', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 2,
+      judge: judgeWith([0.2, 0.1, 0.0, 0.3, 0.4], 0.1),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['A.md', 'B.md']);
+    expect(res.hits[0].judge).toBeUndefined();
+    expect(res.kept).toBe(0);
+  });
+
+  it('returns fewer than k hits when the engine list is shorter than k', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five.slice(0, 3),
+      k: 5,
+      judge: judgeWith([0.4, 1.8, 0.2], 0.1),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['B.md', 'A.md', 'C.md']);
+  });
+
+  it('does not repeat a kept hit while filling', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 5,
+      judge: judgeWith([1.2, 0.4, 1.6, 0.3, 0.1], 0.2),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['C.md', 'A.md', 'B.md', 'D.md', 'E.md']);
+    expect(new Set(res.hits.map((h) => h.file)).size).toBe(5);
+  });
+
+  it('keeps judged hits in score order ahead of engine fill', async () => {
+    const res = await judgeHits({
+      query: 'q',
+      hits: five,
+      k: 3,
+      judge: judgeWith([1.1, 0.2, 1.9, 0.4, 0.3], 0.05),
+    });
+    expect(res.hits.map((h) => h.file)).toEqual(['C.md', 'A.md', 'B.md']);
   });
 });

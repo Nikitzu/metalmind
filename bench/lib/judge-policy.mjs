@@ -42,11 +42,11 @@ export function applyPolicy(record, policy, opts = {}) {
   }
   const kept = keptHits(record, keepAt).map((s) => s.id);
   if (policy === 'fill-always') return fillFromEngine(kept, engine, k);
-  const current = kept.length === 0 ? engineOrder(record, k) : kept.slice(0, k);
-  if (policy === 'current') return current;
-  if (policy === 'fill-when-not-yes') {
-    if (record.answered === 'yes') return current;
-    return fillFromEngine(current, engine, k);
+  const dropOnly = kept.length === 0 ? engineOrder(record, k) : kept.slice(0, k);
+  if (policy === 'drop-only') return dropOnly;
+  if (policy === 'current') {
+    if (record.answered === 'yes' || kept.length === 0) return dropOnly;
+    return fillFromEngine(dropOnly, engine, k);
   }
   throw new Error(`unknown policy: ${policy}`);
 }
@@ -113,7 +113,7 @@ export function simulateRun(records, opts = {}) {
   const policies = {
     plain: scorePolicy(records, 'plain', opts),
     current: scorePolicy(records, 'current', opts),
-    'fill-when-not-yes': scorePolicy(records, 'fill-when-not-yes', opts),
+    'drop-only': scorePolicy(records, 'drop-only', opts),
     'fill-always': scorePolicy(records, 'fill-always', opts),
     'rerank-only': scorePolicy(records, 'rerank-only', opts),
   };
@@ -139,6 +139,7 @@ export function simulatePayload(payload, opts = {}) {
   return {
     ...simulated[0],
     runs: simulated,
+    recordedRule: payload.judge?.rule === 'current' ? 'current' : 'drop-only',
   };
 }
 

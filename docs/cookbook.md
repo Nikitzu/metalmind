@@ -129,7 +129,7 @@ the same pattern bit us in [[2026-04-30-metalmind-v0-4-0]].
 | `-k <n>` | Limit hits returned. Default is 10. | Smaller payload. |
 | `--json` | Scripted consumers. Tabular by default. | Same retrieval cost. |
 
-**Default rule of thumb:** start with no flag. Escalate to `--deep` if the top hit is right but lacking context. Escalate to `--expand` only when you're researching *broadly*, not when you have a specific question. With the judge on, hits arrive in judged relevance order with off-topic ones dropped and `judged: N of M kept` beneath; `judged: 0 of M answer this` means the vault probably does not hold the answer, so rephrase before trusting the unjudged hits it shows.
+**Default rule of thumb:** start with no flag. Escalate to `--deep` if the top hit is right but lacking context. Escalate to `--expand` only when you're researching *broadly*, not when you have a specific question. With the judge on, hits arrive in judged relevance order with off-topic ones dropped and `judged: N of M kept` beneath. When `answered:` is not `yes`, remaining places are filled from the engine order, those hits print without a judge mark, and the tail says `judged: N of M kept; the other F shown are the engine's top hits, not judged related`. `judged: 0 of M answer this` means the vault probably does not hold the answer, so rephrase before trusting the unjudged hits it shows.
 
 ### The 2-3 rephrasings rule
 

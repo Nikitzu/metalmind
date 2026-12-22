@@ -6,7 +6,7 @@ group: Commands
 
 # judge
 
-The Jev judge is optional and off until you turn it on. With a TypeSafe key, it reorders recall hits by relevance and drops off-topic ones, and it refuses a note write that an existing note already covers, naming that note so you update it instead. metalmind works the same without it.
+The Jev judge is optional and off until you turn it on. With a TypeSafe key, it reorders recall hits by relevance and drops off-topic ones, and it refuses a note write that an existing note already covers, naming that note so you update it instead. When the answered check is not yes, recall fills the remaining places from the engine order; a filled hit prints without a judge mark. metalmind works the same without it.
 
 ## Turn it on
 
@@ -28,7 +28,7 @@ metalmind never writes the key to its config.
 
 ## Did recall answer the question?
 
-Under judged recall results, one more line says whether any hit actually answers the query: `answered: yes`, `answered: no` or `answered: unsure`. Jev answers it in the same request that reorders the hits, so it costs nothing extra. `no` usually means the vault has no note on the question yet, which makes it a good moment to write one.
+Under judged recall results, one more line says whether any hit actually answers the query: `answered: yes`, `answered: no` or `answered: unsure`. Jev answers it in the same request that reorders the hits, so it costs nothing extra. `no` usually means the vault has no note on the question yet, which makes it a good moment to write one. When that line is not `yes`, kept hits stay first with their judge marks, any remaining places are filled from the engine order without those marks, and the tail says `judged: N of M kept; the other F shown are the engine's top hits, not judged related`.
 
 ## Without a key or a network
 
