@@ -12,6 +12,7 @@ import {
 import { configuredFlavor } from '../flavor.js';
 import { resolveJudgeKey, storeJudgeKey } from '../judge/client.js';
 import { describeAliasSourcing, installAliases } from './aliases.js';
+import { installAntigravity } from './antigravity.js';
 import { stampClaudeDesktop } from './claude-desktop.js';
 import { installCodex } from './codex.js';
 import { installCursor } from './cursor.js';
@@ -22,6 +23,7 @@ import {
 } from './engine-migration.js';
 import { setupVaultGit } from './git.js';
 import { removeGraphifyResidue } from './graphify-legacy.js';
+import { GROK_READS_CLAUDE_FILES, installGrok } from './grok.js';
 import { promptHosts } from './host-prompt.js';
 import { registerMcpServers } from './mcp.js';
 import { cleanupOutputStyle } from './output-style-cleanup.js';
@@ -576,6 +578,34 @@ export async function runWizard(opts: RunWizardOptions = {}): Promise<Config> {
     log.info(`  agents: ${cursorResult.agents.length} copied`);
     log.info(`  hook script: ${cursorResult.hookScript}; hooks.json: ${cursorResult.hooksJson}`);
     log.info(`  MCP server: ${cursorResult.mcp}`);
+  }
+
+  if (chosenHosts.includes('antigravity')) {
+    log.step('Installing Antigravity integration');
+    const agy = await installAntigravity({
+      vaultPath: vault.vaultPath,
+      flavor,
+      eodHook,
+      notifications,
+    });
+    log.info(`  ~/.gemini/AGENTS.md: ${agy.agentsMd}`);
+    log.info(`  skills (~/.gemini/config/skills): ${agy.skills.join(', ')}`);
+  }
+
+  if (chosenHosts.includes('grok')) {
+    log.step('Installing Grok Build integration');
+    const grok = await installGrok({
+      vaultPath: vault.vaultPath,
+      flavor,
+      hosts: chosenHosts,
+      eodHook,
+      notifications,
+    });
+    if (grok.skipped) log.info(GROK_READS_CLAUDE_FILES);
+    else {
+      log.info('  ~/.grok/rules/metalmind.md written');
+      log.info(`  skills (~/.grok/skills): ${grok.skills.join(', ')}`);
+    }
   }
 
   if (chosenHosts.includes('claude-desktop')) await stampClaudeDesktop(pkg.version);

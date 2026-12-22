@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { detectedAsList, detectHosts } from './hosts.js';
+import { detectedAsList, detectHosts, parseHostFlag } from './hosts.js';
 
 describe('detectHosts', () => {
   let tmpHome: string;
@@ -21,6 +21,7 @@ describe('detectHosts', () => {
       codex: false,
       cursor: false,
       antigravity: false,
+      grok: false,
       'claude-desktop': false,
     });
   });
@@ -32,6 +33,7 @@ describe('detectHosts', () => {
       codex: false,
       cursor: false,
       antigravity: false,
+      grok: false,
       'claude-desktop': false,
     });
   });
@@ -43,6 +45,7 @@ describe('detectHosts', () => {
       codex: true,
       cursor: false,
       antigravity: false,
+      grok: false,
       'claude-desktop': false,
     });
   });
@@ -54,6 +57,7 @@ describe('detectHosts', () => {
       codex: false,
       cursor: true,
       antigravity: false,
+      grok: false,
       'claude-desktop': false,
     });
   });
@@ -62,6 +66,12 @@ describe('detectHosts', () => {
     await mkdir(join(tmpHome, '.gemini'), { recursive: true });
     expect(detectHosts({ home: tmpHome }).antigravity).toBe(false);
     await mkdir(join(tmpHome, '.gemini', 'antigravity'), { recursive: true });
+    expect(detectHosts({ home: tmpHome }).antigravity).toBe(true);
+    expect(detectedAsList(detectHosts({ home: tmpHome }))).toEqual(['antigravity']);
+  });
+
+  it('detects antigravity from ~/.gemini/antigravity-cli alone', async () => {
+    await mkdir(join(tmpHome, '.gemini', 'antigravity-cli'), { recursive: true });
     expect(detectHosts({ home: tmpHome }).antigravity).toBe(true);
     expect(detectedAsList(detectHosts({ home: tmpHome }))).toEqual(['antigravity']);
   });
@@ -80,8 +90,22 @@ describe('detectHosts', () => {
       codex: true,
       cursor: true,
       antigravity: false,
+      grok: false,
       'claude-desktop': false,
     });
+  });
+
+  it('detects grok from ~/.grok', async () => {
+    await mkdir(join(tmpHome, '.grok'), { recursive: true });
+    expect(detectHosts({ home: tmpHome }).grok).toBe(true);
+    expect(detectedAsList(detectHosts({ home: tmpHome }))).toEqual(['grok']);
+  });
+
+  it('detects grok from a GROK_HOME override', async () => {
+    const grokHome = join(tmpHome, 'custom-grok');
+    await mkdir(grokHome, { recursive: true });
+    expect(detectHosts({ home: tmpHome }).grok).toBe(false);
+    expect(detectHosts({ home: tmpHome, grokHome }).grok).toBe(true);
   });
 });
 
@@ -93,6 +117,7 @@ describe('detectedAsList', () => {
         codex: true,
         cursor: true,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       }),
     ).toEqual(['claude', 'codex', 'cursor']);
@@ -102,6 +127,7 @@ describe('detectedAsList', () => {
         codex: true,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       }),
     ).toEqual(['codex']);
@@ -111,6 +137,7 @@ describe('detectedAsList', () => {
         codex: false,
         cursor: true,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       }),
     ).toEqual(['claude', 'cursor']);
@@ -120,8 +147,19 @@ describe('detectedAsList', () => {
         codex: false,
         cursor: false,
         antigravity: false,
+        grok: false,
         'claude-desktop': false,
       }),
     ).toEqual([]);
+  });
+});
+
+describe('parseHostFlag', () => {
+  it('accepts grok', () => {
+    expect(parseHostFlag('grok')).toEqual(['grok']);
+  });
+
+  it('includes grok in all', () => {
+    expect(parseHostFlag('all')).toEqual(['claude', 'codex', 'cursor', 'antigravity', 'grok']);
   });
 });

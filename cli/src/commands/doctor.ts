@@ -13,6 +13,7 @@ import {
 } from '../coderefs/coderefs.js';
 import { CONFIG_PATH, type Config, readConfig, writeConfig } from '../config.js';
 import { command } from '../flavor.js';
+import { antigravitySkillsRoot, DEFAULT_GEMINI_DIR } from '../install/antigravity.js';
 import { AUTO_STAMP_PATHS, readStampedVersion } from '../install/auto-stamp.js';
 import { checkClaudeDesktop } from '../install/claude-desktop.js';
 import { type CodexMcpListEntry, startsLaunch } from '../install/codex/mcp.js';
@@ -26,6 +27,7 @@ import {
 import { METALMIND_CURSOR_HOOK_FILENAME } from '../install/cursor/hooks.js';
 import { DEFAULT_CURSOR_DIR } from '../install/cursor.js';
 import { isGraphifyInstalled } from '../install/graphify-legacy.js';
+import { DEFAULT_GROK_DIR, grokRulesPath, grokSkillsRoot } from '../install/grok.js';
 import { detectPrereqs } from '../install/prereqs.js';
 import { inferInstallShape } from '../install/profile.js';
 import { findGraphifyHooks } from '../install/settings.js';
@@ -533,6 +535,71 @@ export async function checkCursorInstall(opts: { cursorDir?: string } = {}): Pro
   return out;
 }
 
+export async function checkAntigravityInstall(
+  opts: { geminiDir?: string } = {},
+): Promise<DeepCheck[]> {
+  const geminiDir = opts.geminiDir ?? DEFAULT_GEMINI_DIR;
+  const out: DeepCheck[] = [];
+  const agentsPath = join(geminiDir, 'AGENTS.md');
+  if (existsSync(agentsPath)) {
+    const content = await readFile(agentsPath, 'utf8');
+    const present = content.includes('<!-- metalmind:antigravity:agents:begin -->');
+    out.push({
+      name: 'antigravity-agents-md',
+      ok: present,
+      detail: present ? 'sentinel block present' : 'sentinel block missing',
+      remediation: present ? undefined : 'Run `metalmind stamp --host antigravity` to re-stamp.',
+    });
+  } else {
+    out.push({
+      name: 'antigravity-agents-md',
+      ok: false,
+      detail: 'AGENTS.md not stamped',
+      remediation: 'Run `metalmind stamp --host antigravity`.',
+    });
+  }
+
+  const skillPath = join(antigravitySkillsRoot(geminiDir), 'metalmind-recall', 'SKILL.md');
+  out.push({
+    name: 'antigravity-recall-skill',
+    ok: existsSync(skillPath),
+    detail: existsSync(skillPath) ? skillPath : 'metalmind-recall skill not installed',
+    remediation: existsSync(skillPath) ? undefined : 'Run `metalmind stamp --host antigravity`.',
+  });
+  return out;
+}
+
+export async function checkGrokInstall(
+  opts: { grokDir?: string; claudeAlsoHost?: boolean } = {},
+): Promise<DeepCheck[]> {
+  if (opts.claudeAlsoHost) {
+    return [
+      {
+        name: 'grok-via-claude',
+        ok: true,
+        detail: "Grok reads metalmind from Claude Code's files",
+      },
+    ];
+  }
+  const grokDir = opts.grokDir ?? DEFAULT_GROK_DIR;
+  const rulesPath = grokRulesPath(grokDir);
+  const skillPath = join(grokSkillsRoot(grokDir), 'metalmind-recall', 'SKILL.md');
+  return [
+    {
+      name: 'grok-rules',
+      ok: existsSync(rulesPath),
+      detail: existsSync(rulesPath) ? rulesPath : 'metalmind.md not stamped',
+      remediation: existsSync(rulesPath) ? undefined : 'Run `metalmind stamp --host grok`.',
+    },
+    {
+      name: 'grok-recall-skill',
+      ok: existsSync(skillPath),
+      detail: existsSync(skillPath) ? skillPath : 'metalmind-recall skill not installed',
+      remediation: existsSync(skillPath) ? undefined : 'Run `metalmind stamp --host grok`.',
+    },
+  ];
+}
+
 export async function checkGraphifyResidue(
   groups: ForgeGroups,
   opts: { settingsPath?: string; homeDir?: string } = {},
@@ -818,10 +885,16 @@ export async function runDeepChecks(config: Config): Promise<DeepCheck[]> {
   const installClaude = config.hosts.includes('claude');
   const installCodex = config.hosts.includes('codex');
   const installCursor = config.hosts.includes('cursor');
+  const installAntigravity = config.hosts.includes('antigravity');
+  const installGrok = config.hosts.includes('grok');
 
   const stamps = installClaude ? await checkClaudeMdSentinel(config) : [];
   const codexChecks = installCodex ? await checkCodexInstall({ checkMcp: true }) : [];
   const cursorChecks = installCursor ? await checkCursorInstall() : [];
+  const antigravityChecks = installAntigravity ? await checkAntigravityInstall() : [];
+  const grokChecks = installGrok
+    ? await checkGrokInstall({ claudeAlsoHost: config.hosts.includes('claude') })
+    : [];
   const desktopChecks = config.hosts.includes('claude-desktop')
     ? [await checkClaudeDesktop(pkg.version)]
     : [];
@@ -850,6 +923,8 @@ export async function runDeepChecks(config: Config): Promise<DeepCheck[]> {
     ...(await checkUpgradeState(config)),
     ...codexChecks,
     ...cursorChecks,
+    ...antigravityChecks,
+    ...grokChecks,
     ...desktopChecks,
   ];
 }

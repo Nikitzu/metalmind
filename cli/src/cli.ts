@@ -2,35 +2,6 @@ import { log } from '@clack/prompts';
 import { Command, Option } from 'commander';
 import pkg from '../package.json' with { type: 'json' };
 import { atiumAddCmd, atiumNewCmd } from './commands/atium.js';
-import { decideCmd } from './commands/decide.js';
-import { mcpCmd } from './commands/mcp.js';
-import type { MetalmindHost } from './config.js';
-import { shapeHelp } from './flavor.js';
-
-function parseHostFlag(value: string | undefined): MetalmindHost[] | undefined {
-  if (value === undefined) return undefined;
-  switch (value) {
-    case 'claude':
-      return ['claude'];
-    case 'codex':
-      return ['codex'];
-    case 'cursor':
-      return ['cursor'];
-    case 'antigravity':
-      return ['antigravity'];
-    case 'claude-desktop':
-      return ['claude-desktop'];
-    case 'both':
-      return ['claude', 'codex'];
-    case 'all':
-      return ['claude', 'codex', 'cursor', 'antigravity'];
-    default:
-      throw new Error(
-        `--host must be "claude", "codex", "cursor", "antigravity", "claude-desktop", "both", or "all"; got "${value}"`,
-      );
-  }
-}
-
 import {
   captureDropCmd,
   captureHookCmd,
@@ -43,6 +14,7 @@ import {
   consolidateListCmd,
   consolidateShowCmd,
 } from './commands/consolidate.js';
+import { decideCmd } from './commands/decide.js';
 import { doctor } from './commands/doctor.js';
 import { flareBanner, flareDialog, flareSticky } from './commands/flare.js';
 import {
@@ -66,6 +38,7 @@ import {
   judgeSetEnabledCmd,
   judgeStatusCmd,
 } from './commands/judge.js';
+import { mcpCmd } from './commands/mcp.js';
 import { releaseCheck } from './commands/release-check.js';
 import { aluminumWipe, burnZinc, renameSymbol, toggleVerbose } from './commands/remaining-burns.js';
 import { routineInstallEodCmd, routineRemoveEodCmd } from './commands/routine.js';
@@ -86,7 +59,9 @@ import { type StoreOptions, store } from './commands/store.js';
 import { type SyncCmdOptions, syncCmd } from './commands/sync.js';
 import { type TapOptions, tap } from './commands/tap.js';
 import { uninstall } from './commands/uninstall.js';
+import { shapeHelp } from './flavor.js';
 import { runAutoStamp } from './install/auto-stamp.js';
+import { parseHostFlag } from './install/hosts.js';
 import { runPendingRepairs } from './install/repair.js';
 
 const program = new Command();
@@ -136,7 +111,7 @@ program
   .option('--skip-watcher', 'Skip watcher plist/service install (CI / test harness only)')
   .option(
     '--host <host>',
-    '"claude" | "codex" | "cursor" | "antigravity" | "claude-desktop" | "both" | "all" - bypass the host multi-select prompt',
+    '"claude" | "codex" | "cursor" | "antigravity" | "grok" | "claude-desktop" | "both" | "all" - bypass the host multi-select prompt',
   )
   .option(
     '--with-mcp',
@@ -771,7 +746,7 @@ burnCmd
   .option('--skip-watcher', 'Skip refreshing the watcher unit file')
   .option(
     '--host <host>',
-    '"claude" | "codex" | "cursor" | "antigravity" | "claude-desktop" | "both" | "all" - bypass the host multi-select prompt',
+    '"claude" | "codex" | "cursor" | "antigravity" | "grok" | "claude-desktop" | "both" | "all" - bypass the host multi-select prompt',
   )
   .option('--no-prompt', 'Use the previously-chosen host set; skip multi-select (CI / scripted)')
   .option('--with-mcp', 'Register metalmind MCP server in Codex (opt-in; off by default)')
@@ -813,7 +788,7 @@ program
   .option('--skip-watcher', 'Skip refreshing the watcher unit file')
   .option(
     '--host <host>',
-    '"claude" | "codex" | "cursor" | "antigravity" | "claude-desktop" | "both" | "all" - bypass the host multi-select prompt',
+    '"claude" | "codex" | "cursor" | "antigravity" | "grok" | "claude-desktop" | "both" | "all" - bypass the host multi-select prompt',
   )
   .option('--no-prompt', 'Use the previously-chosen host set; skip multi-select (CI / scripted)')
   .option('--with-mcp', 'Register metalmind MCP server in Codex (opt-in; off by default)')

@@ -11,6 +11,7 @@ import {
 import { installedExtensionVersion } from '../install/claude-desktop.js';
 import { DEFAULT_CODEX_DIR, uninstallCodex } from '../install/codex.js';
 import { DEFAULT_CURSOR_DIR, uninstallCursor } from '../install/cursor.js';
+import { DEFAULT_GROK_DIR, grokRulesPath, grokSkillsRoot, uninstallGrok } from '../install/grok.js';
 import { teardown } from '../install/teardown.js';
 
 const STACK_COMPOSE_REL = '.metalmind-stack/compose.yml';
@@ -59,6 +60,11 @@ export async function uninstall(opts: UninstallOptions = {}): Promise<void> {
     (config?.hosts.includes('antigravity') ?? false) ||
     existsSync(join(antigravitySkillsRoot(DEFAULT_GEMINI_DIR), 'metalmind-recall', 'SKILL.md'));
 
+  const grokInstalled =
+    (config?.hosts.includes('grok') ?? false) ||
+    existsSync(grokRulesPath(DEFAULT_GROK_DIR)) ||
+    existsSync(join(grokSkillsRoot(DEFAULT_GROK_DIR), 'metalmind-recall', 'SKILL.md'));
+
   const desktopVersion = await installedExtensionVersion();
   log.warn('This will:');
   log.info(legacyStack ? '  - stop watcher and Docker stack' : '  - stop watcher');
@@ -88,6 +94,11 @@ export async function uninstall(opts: UninstallOptions = {}): Promise<void> {
       '  - strip Antigravity stamps (the metalmind block in ~/.gemini/AGENTS.md and our skills under ~/.gemini/config/skills)',
     );
   }
+  if (grokInstalled) {
+    log.info(
+      '  - remove Grok stamps (~/.grok/rules/metalmind.md and our skill folders under ~/.grok/skills)',
+    );
+  }
   if (desktopVersion) {
     log.info(
       `  - not remove the Claude Desktop extension (metalmind ${desktopVersion}); only Claude Desktop can, under Settings > Extensions`,
@@ -96,7 +107,7 @@ export async function uninstall(opts: UninstallOptions = {}): Promise<void> {
   log.info('  - optionally remove the retrieval engine in ~/.metalmind/engine (prompt)');
   log.info('  - delete ~/.metalmind/config.json');
   log.info(
-    'Will NOT touch: your notes, ~/.claude/agents, ~/.claude/rules, custom content in your CLAUDE.md files, ~/.codex/memories, ~/.codex/rules/default.rules',
+    'Will NOT touch: your notes, ~/.claude/agents, ~/.claude/rules, custom content in your CLAUDE.md files, ~/.codex/memories, ~/.codex/rules/default.rules, ~/.grok/config.toml, ~/.grok/hooks',
   );
 
   let removeSerena: boolean;
@@ -196,6 +207,12 @@ export async function uninstall(opts: UninstallOptions = {}): Promise<void> {
       if (agy.agentsMd) log.success('Stripped metalmind block from ~/.gemini/AGENTS.md');
       if (agy.skills.length > 0)
         log.success(`Removed Antigravity skills: ${agy.skills.join(', ')}`);
+    }
+
+    if (grokInstalled) {
+      const grok = await uninstallGrok();
+      if (grok.rules) log.success('Deleted ~/.grok/rules/metalmind.md');
+      if (grok.skills.length > 0) log.success(`Removed Grok skills: ${grok.skills.join(', ')}`);
     }
 
     if (desktopVersion) {

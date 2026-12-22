@@ -32,6 +32,7 @@ const HOST_LABELS: Record<MetalmindHost, string> = {
   codex: 'Codex CLI (~/.codex)',
   cursor: 'Cursor (~/.cursor)',
   antigravity: 'Antigravity (~/.gemini/AGENTS.md, ~/.gemini/config/skills)',
+  grok: 'Grok Build (~/.grok/rules, ~/.grok/skills)',
   'claude-desktop': 'Claude Desktop (extension with MCP tools; adds their schemas to every chat)',
 };
 
@@ -40,6 +41,7 @@ const HOST_ORDER: readonly MetalmindHost[] = [
   'codex',
   'cursor',
   'antigravity',
+  'grok',
   'claude-desktop',
 ];
 const OPT_IN_HOSTS: readonly MetalmindHost[] = ['claude-desktop'];

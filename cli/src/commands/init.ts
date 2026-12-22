@@ -1,7 +1,7 @@
 import { log } from '@clack/prompts';
 import pkg from '../../package.json' with { type: 'json' };
-import type { MetalmindHost } from '../config.js';
 import { writeStampedVersion } from '../install/auto-stamp.js';
+import { parseHostFlag } from '../install/hosts.js';
 import { type RunWizardOptions, runWizard } from '../install/wizard.js';
 
 export interface InitCliOptions {
@@ -39,30 +39,6 @@ function isFlavor(v: string): v is 'scadrial' | 'classic' {
 
 function isMemoryRouting(v: string): v is 'vault-only' | 'both' {
   return v === 'vault-only' || v === 'both';
-}
-
-function parseHostFlag(value: string | undefined): MetalmindHost[] | undefined {
-  if (value === undefined) return undefined;
-  switch (value) {
-    case 'claude':
-      return ['claude'];
-    case 'codex':
-      return ['codex'];
-    case 'cursor':
-      return ['cursor'];
-    case 'antigravity':
-      return ['antigravity'];
-    case 'claude-desktop':
-      return ['claude-desktop'];
-    case 'both':
-      return ['claude', 'codex'];
-    case 'all':
-      return ['claude', 'codex', 'cursor', 'antigravity'];
-    default:
-      throw new Error(
-        `--host must be "claude", "codex", "cursor", "antigravity", "claude-desktop", "both", or "all"; got "${value}"`,
-      );
-  }
 }
 
 export function resolveBool(affirmative?: boolean, negative?: boolean): boolean | undefined {
