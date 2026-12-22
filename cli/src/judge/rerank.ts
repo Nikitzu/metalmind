@@ -29,6 +29,7 @@ export interface JudgedHits {
   latency_ms: number;
   answered?: number;
   scored?: ScoredHit[];
+  filled?: number;
 }
 
 /** batched: every hit in one request (cheap, answers may see each other);
@@ -133,7 +134,8 @@ export async function judgeHits(opts: {
 }): Promise<JudgedHits> {
   const fallback = opts.hits.slice(0, opts.k);
   const none = { results: [] as JudgeResult[], latency_ms: 0 };
-  if (opts.hits.length === 0) return { hits: fallback, kept: 0, total: 0, judged: true, ...none };
+  if (opts.hits.length === 0)
+    return { hits: fallback, kept: 0, total: 0, judged: true, filled: 0, ...none };
   const excerpts = await Promise.all(opts.hits.map((h) => excerptForJudge(h, opts.readNote)));
   const started = Date.now();
   const mode = opts.mode ?? judgeMode();
@@ -170,6 +172,7 @@ export async function judgeHits(opts: {
       unjudgedLine: unjudgedLine(failed),
       results,
       latency_ms,
+      filled: 0,
     };
   }
   const answerFor = (i: number) =>
@@ -195,23 +198,46 @@ export async function judgeHits(opts: {
     ...(noul?.type === 'noul' ? { answered: noul.noul } : {}),
   };
   if (kept.length === 0)
-    return { hits: fallback, kept: 0, total: opts.hits.length, judged: true, ...tail };
+    return { hits: fallback, kept: 0, total: opts.hits.length, judged: true, filled: 0, ...tail };
+  const answeredYes = noul?.type === 'noul' && answeredWord(noul.noul) === 'yes';
+  if (answeredYes) {
+    return {
+      hits: kept.slice(0, opts.k),
+      kept: kept.length,
+      total: opts.hits.length,
+      judged: true,
+      filled: 0,
+      ...tail,
+    };
+  }
+  const keptIdx = new Set(scored.filter((s) => s.score >= KEEP_AT).map((s) => s.i));
+  const shown: Hit[] = kept.slice(0, opts.k);
+  const keptShown = shown.length;
+  for (let i = 0; i < opts.hits.length && shown.length < opts.k; i += 1) {
+    if (keptIdx.has(i)) continue;
+    const hit = opts.hits[i];
+    if (hit) shown.push(hit);
+  }
   return {
-    hits: kept.slice(0, opts.k),
+    hits: shown,
     kept: kept.length,
     total: opts.hits.length,
     judged: true,
+    filled: shown.length - keptShown,
     ...tail,
   };
 }
 
 export function formatJudgedTail(
-  r: Pick<JudgedHits, 'kept' | 'total' | 'judged' | 'answered'>,
+  r: Pick<JudgedHits, 'kept' | 'total' | 'judged' | 'answered' | 'filled'>,
 ): string {
   if (!r.judged) return '';
+  const filled = r.filled ?? 0;
   const line =
     r.kept === 0
       ? `judged: 0 of ${r.total} answer this; showing the unjudged top hits`
-      : `judged: ${r.kept} of ${r.total} kept`;
+      : filled > 0
+        ? `judged: ${r.kept} of ${r.total} kept; the other ${filled} shown are the engine's top hits, not judged related`
+        : `judged: ${r.kept} of ${r.total} kept`;
   return r.answered === undefined ? line : `${line}\nanswered: ${answeredWord(r.answered)}`;
 }

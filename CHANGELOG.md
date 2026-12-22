@@ -6,6 +6,12 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **Judged recall fills from the engine when the answer is not found.** With the judge on, hits below the keep threshold are still dropped when the answered check says yes. When it says no, unsure, or does not come back, recall keeps the judged hits first and fills the rest of the list from the engine order. A filled hit prints like a plain hit, without a judge mark. When the list was filled, the tail says so, for example `judged: 1 of 10 kept; the other 4 shown are the engine's top hits, not judged related`. If nothing is kept, recall still shows the unjudged top hits.
+
 ## 1.5.0 - 2026-12-21
 
 ### Added

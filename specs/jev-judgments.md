@@ -51,6 +51,7 @@ Success: a draft that restates an existing note is refused with the note named; 
 
 - WHERE the judge is enabled THE SYSTEM SHALL rerank every `tap copper` call unless `--no-judge` is passed: fetch `max(k, 10)` hits from the watcher, ask one Score `relevance` per hit in one request with levels `off-topic` (0), `related` (1), `answers` (2), and order hits by `score` descending, ties by the original order.
 - THE SYSTEM SHALL drop hits with `score` below 1.0 (expected level below `related`), mark hits at or above 1.5 as answering in the rendered line, and print `judged: N of M kept` beneath the hits.
+- WHEN the answered verdict is not `yes` and at least one hit is kept THE SYSTEM SHALL fill the remaining places up to k with the engine's hits in the engine's order, without a judge mark, and say in the tail line how many were filled (see judge-bench).
 - WHERE the judge is enabled THE SYSTEM SHALL treat `--rerank` as a no-op alias for the judged path; the cross-encoder path (`rerank-bootstrap.ts`, the `[rerank]` Python extra, `rerank: true` on `/search`) is removed once `bench/judge-relevance` shows the judge at or above the cross-encoder on the maintainer vault.
 - IF fewer than 1 hit survives, THEN THE SYSTEM SHALL print the original top-k unjudged with a line saying so, rather than an empty result.
 - WHERE `--json` is passed THE SYSTEM SHALL add `judge: { score, level }` to each hit and `judged: true|false` at the top level.

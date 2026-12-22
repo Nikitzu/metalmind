@@ -654,3 +654,98 @@ describe('recall --as-of', () => {
     });
   });
 });
+
+describe('judged recall print', () => {
+  let originalFetch: typeof globalThis.fetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  const engineHits = [
+    { file: 'A.md', heading: '(root)', score: 0.5, text: 'alpha' },
+    { file: 'B.md', heading: '(root)', score: 0.4, text: 'beta' },
+    { file: 'C.md', heading: '(root)', score: 0.3, text: 'gamma' },
+  ];
+
+  const stubJudge = (noul: number) =>
+    vi.fn(async () => ({
+      answers: {
+        h0: { type: 'score' as const, score: 0.4, probabilities: {}, confidence: 0.9 },
+        h1: { type: 'score' as const, score: 1.8, probabilities: {}, confidence: 0.9 },
+        h2: { type: 'score' as const, score: 1.1, probabilities: {}, confidence: 0.9 },
+        answered: { type: 'noul' as const, noul },
+      },
+    }));
+
+  it('prints a kept answering hit with a check and a filled hit without a judge mark', async () => {
+    const { judgeHits, formatJudgedTail } = await import('../judge/rerank.js');
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ hits: engineHits }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    ) as typeof fetch;
+
+    const res = await recall({
+      vaultPath: '/tmp/vault',
+      query: 'q',
+      tier: 'fast',
+      compact: true,
+      k: 3,
+      judgeHits: async (hits) => {
+        const r = await judgeHits({ query: 'q', hits, k: 3, judge: stubJudge(0.1) });
+        return { hits: r.hits, tail: formatJudgedTail(r) };
+      },
+    });
+
+    expect(res.text).toContain('[0.400] ✓ B.md');
+    expect(res.text).toContain('[0.300] C.md');
+    expect(res.text).not.toContain('[0.300] ✓ C.md');
+    expect(res.text).toContain('[0.500] A.md');
+    expect(res.text).not.toContain('[0.500] ✓ A.md');
+    expect(res.text).toContain(
+      "judged: 2 of 3 kept; the other 1 shown are the engine's top hits, not judged related",
+    );
+    expect(res.text).toContain('answered: no');
+    expect(res.hits?.[0]?.judge).toEqual({ score: 1.8, level: 'answers' });
+    expect(res.hits?.[1]?.judge).toEqual({ score: 1.1, level: 'related' });
+    expect(res.hits?.[2]?.judge).toBeUndefined();
+  });
+
+  it('prints only kept hits when answered is yes', async () => {
+    const { judgeHits, formatJudgedTail } = await import('../judge/rerank.js');
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ hits: engineHits }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    ) as typeof fetch;
+
+    const res = await recall({
+      vaultPath: '/tmp/vault',
+      query: 'q',
+      tier: 'fast',
+      compact: true,
+      k: 3,
+      judgeHits: async (hits) => {
+        const r = await judgeHits({ query: 'q', hits, k: 3, judge: stubJudge(0.91) });
+        return { hits: r.hits, tail: formatJudgedTail(r) };
+      },
+    });
+
+    expect(res.text).toContain('B.md');
+    expect(res.text).toContain('C.md');
+    expect(res.text).not.toContain('A.md');
+    expect(res.hits?.map((h) => h.file)).toEqual(['B.md', 'C.md']);
+    expect(res.text).toContain('judged: 2 of 3 kept');
+    expect(res.text).not.toContain("the engine's top hits");
+  });
+});

@@ -74,7 +74,7 @@ every question, and drops the collection afterwards.
 | `--judge` | fetch the engine's top 10 hits once per question, rerank them with the CLI judge, and print a second table scored on the judged top 5. Also reports the unjudged count, the answered-check split (answerable versus abstention), the judge model id, the run date and the metalmind commit. Needs `tsx` so the TypeScript judge can load. Without `--judge` the bench runs as before |
 | `--repeats N` | with `--judge`, run the judged pass N times on the same hits and report each run plus the lowest-to-highest spread per metric. LongMemEval's live judged run is once; a single run can move by a few questions per category |
 
-A judged JSON under `results/judged/` also records, per question and per repeat: the engine hits in fetch order (session file basename), the judge score of each hit, which hits were kept, the answered verdict, and which fetched hits are evidence. Those fields stay out of git with the rest of `results/judged/`. Older judged files without them cannot be simulated.
+A judged JSON under `results/judged/` also records, per question and per repeat: the engine hits in fetch order (session file basename), the judge score of each hit, which hits were kept, the answered verdict, and which fetched hits are evidence. The file also records the ranking rule (`current`). Those fields stay out of git with the rest of `results/judged/`. Older judged files without the trace cannot be simulated. A judged file from before fill has no rule name; the simulator then compares the recorded judged table with drop-only.
 
 Replay ranking policies on a judged file with no network and no judge call:
 
@@ -82,7 +82,7 @@ Replay ranking policies on a judged file with no network and no judge call:
 node bench/longmemeval/simulate.mjs bench/longmemeval/results/judged/<file>.json
 ```
 
-The simulator prints hit@1, hit@3, hit@5, MRR and misses, per question type and overall, for: plain (engine order), current (drop under KEEP_AT, order by score, fall back to the engine top 5 when nothing is kept), fill-when-not-yes, fill-always, rerank-only, and a KEEP_AT sweep of 0.5, 0.75, 1.25, 1.5 and 2 for current (judge scores run from 0 to 2 and the shipped threshold is 1.0). The same command works on an adversarial judged JSON, grouped by class.
+The simulator prints hit@1, hit@3, hit@5, MRR and misses, per question type and overall, for: plain (engine order), current (the shipped rule: drop under KEEP_AT, order by score, and when the answered verdict is not yes fill remaining places from the engine order; fall back to the engine top 5 when nothing is kept), drop-only (the previous shipped rule: drop under KEEP_AT with no fill), fill-always, rerank-only, and a KEEP_AT sweep of 0.5, 0.75, 1.25, 1.5 and 2 for current (judge scores run from 0 to 2 and the shipped threshold is 1.0). The same command works on an adversarial judged JSON, grouped by class.
 
 Indexing dominates the runtime and does not change between retrieval
 experiments, so anything that varies only the scoring or ranking side should
