@@ -7,7 +7,13 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBuildUnderTest } from '../lib/build-guard.mjs';
-import { answeredSplit, commitOf, makeJudge, spread } from '../lib/judge-pass.mjs';
+import {
+  answeredSplit,
+  commitOf,
+  makeJudge,
+  recordJudgeTrace,
+  spread,
+} from '../lib/judge-pass.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE = join(homedir(), '.cache', 'metalmind-bench', 'longmemeval');
@@ -463,6 +469,11 @@ async function main() {
           ndcg: q.abstention ? 0 : ndcgAt(j.hits, q.expected, K),
           judged: j.judged,
           answered: j.answered,
+          ...recordJudgeTrace(
+            judgedFetch.hits.map((h) => basenameOfHit(h)),
+            j,
+            q.expected,
+          ),
         });
       }
     }
@@ -585,6 +596,8 @@ async function main() {
       date: meta.timestamp,
       commit: commitOf(HERE),
       repeats: judgedRuns.length,
+      keepAt: 1.0,
+      k: K,
     };
     payload.judgedRuns = judgedRuns;
     payload.judgedSummaries = judgedSummaries;

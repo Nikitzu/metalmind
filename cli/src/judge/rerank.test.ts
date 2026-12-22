@@ -4,6 +4,7 @@ import {
   excerptForJudge,
   formatJudgedTail,
   judgeHits,
+  KEEP_AT,
   RELEVANCE_LEVELS,
   relevanceQuestions,
 } from './rerank.js';
@@ -23,6 +24,10 @@ describe('relevanceQuestions', () => {
 });
 
 describe('judgeHits', () => {
+  it('keeps KEEP_AT at 1.0, matching the offline simulator', () => {
+    expect(KEEP_AT).toBe(1.0);
+  });
+
   it('orders by judged score, drops below 1.0, marks answers, keeps k', async () => {
     const judge = vi.fn(async () => ({
       answers: {
@@ -60,6 +65,41 @@ describe('judgeHits', () => {
     expect(res.hits.map((h) => h.file)).toEqual(['A.md', 'B.md']);
     expect(res.judged).toBe(false);
     expect(res.unjudgedLine).toBe('unjudged: timeout');
+  });
+
+  it('exposes every hit score without changing the kept hits', async () => {
+    const judge = vi.fn(async () => ({
+      answers: {
+        h0: { type: 'score' as const, score: 0.4, probabilities: {}, confidence: 0.9 },
+        h1: { type: 'score' as const, score: 1.8, probabilities: {}, confidence: 0.9 },
+        h2: { type: 'score' as const, score: 1.1, probabilities: {}, confidence: 0.9 },
+      },
+    }));
+    const res = await judgeHits({ query: 'q', hits, k: 5, judge });
+    expect(res.hits.map((h) => h.file)).toEqual(['B.md', 'C.md']);
+    expect(res.hits[0].judge).toEqual({ score: 1.8, level: 'answers' });
+    expect(res.kept).toBe(2);
+    expect(res.scored).toEqual([
+      { file: 'A.md', score: 0.4, kept: false },
+      { file: 'B.md', score: 1.8, kept: true },
+      { file: 'C.md', score: 1.1, kept: true },
+    ]);
+  });
+
+  it('still lists dropped scores when nothing survives KEEP_AT', async () => {
+    const judge = vi.fn(async () => ({
+      answers: {
+        h0: { type: 'score' as const, score: 0.2, probabilities: {}, confidence: 0.9 },
+        h1: { type: 'score' as const, score: 0.1, probabilities: {}, confidence: 0.9 },
+        h2: { type: 'score' as const, score: 0.0, probabilities: {}, confidence: 0.9 },
+      },
+    }));
+    const res = await judgeHits({ query: 'q', hits, k: 2, judge });
+    expect(res.hits.map((h) => h.file)).toEqual(['A.md', 'B.md']);
+    expect(res.hits[0].judge).toBeUndefined();
+    expect(res.kept).toBe(0);
+    expect(res.scored?.map((s) => s.score)).toEqual([0.2, 0.1, 0.0]);
+    expect(res.scored?.every((s) => s.kept === false)).toBe(true);
   });
 });
 
