@@ -202,7 +202,9 @@ export async function runDoctorChecks(opts: DoctorChecksOpts): Promise<DoctorChe
 
   const isTTY = opts.isTTY ?? false;
   if (!isTTY && !opts.yes) {
-    lines.push('nothing ran: approve these checks in a terminal first, then --yes runs the approved ones here');
+    lines.push(
+      'nothing ran: approve these checks in a terminal first, then --yes runs the approved ones here',
+    );
     return {
       lines,
       passed: 0,
