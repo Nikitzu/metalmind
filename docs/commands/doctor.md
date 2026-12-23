@@ -15,6 +15,15 @@ metalmind doctor --deep
 
 `--deep` also checks the running install: that the watcher service is up, that the recall endpoint answers, the managed blocks stamped into each host, and the vault's supersede chains and code references.
 
+## Note checks
+
+```bash
+metalmind doctor --checks
+metalmind doctor --checks --yes
+```
+
+`--checks` lists every note that carries a `verify` command, then runs those commands only after you ask. The first approval of a command must happen in a terminal. Outside a terminal, `--yes` runs only checks already approved there; anything else is listed as needing approval in a terminal. In a terminal, `--yes` does not skip the question for a check with no matching approval. See [note checks](../note-checks.md) for the safety rules.
+
 ## Is recall failing you?
 
 ```bash

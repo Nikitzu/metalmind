@@ -1,3 +1,4 @@
+import { failedChecksByPath } from '../checks/note-checks.js';
 import { type CodeRefResult, type ForgeGroups, verifyCodeRefs } from '../coderefs/coderefs.js';
 import { engineEnv, VAULT_RAG_SERVER_BIN } from '../install/vault-rag.js';
 import { extractText, type McpToolResult, StdioMcpClient } from './mcp-client.js';
@@ -178,8 +179,9 @@ function formatHitsCompact(hits: Array<Record<string, unknown>>, snippetMax?: nu
         typeof h.superseded_by === 'string' && h.superseded_by
           ? ` → superseded by [[${h.superseded_by}]]`
           : '';
+      const failed = checkFailedMark(h);
       const neighbors = neighborLines(h, Math.floor(max / 2));
-      return `${i + 1}. [${score}]${mark} ${file}${headPart}${superseded}\n   ${snippet(h.text, max)}${neighbors}${codeRefWarnings(h)}`;
+      return `${i + 1}. [${score}]${mark} ${file}${headPart}${superseded}${failed}\n   ${snippet(h.text, max)}${neighbors}${codeRefWarnings(h)}`;
     })
     .join('\n');
 }
@@ -208,7 +210,7 @@ function formatHitsFiles(hits: Array<Record<string, unknown>>): string {
         typeof h.superseded_by === 'string' && h.superseded_by
           ? ` → superseded by [[${h.superseded_by}]]`
           : '';
-      return `${i + 1}. [${score}] ${file}${title ? ` - ${title}` : ''}${superseded}`;
+      return `${i + 1}. [${score}] ${file}${title ? ` - ${title}` : ''}${superseded}${checkFailedMark(h)}`;
     })
     .join('\n');
 }
@@ -273,6 +275,59 @@ async function annotateCodeRefs(
   }
 }
 
+function checkFailedMark(h: Record<string, unknown>): string {
+  if (h.check_failed !== true || typeof h.check_failed_at !== 'string') return '';
+  return ` ⚠ check failed ${h.check_failed_at}`;
+}
+
+async function annotateFailedChecks(hits: Array<Record<string, unknown>>): Promise<string> {
+  const failed = await failedChecksByPath();
+  let count = 0;
+  for (const h of hits) {
+    if (typeof h.file !== 'string') continue;
+    const rec = failed.get(h.file);
+    if (!rec) continue;
+    h.check_failed = true;
+    h.check_failed_at = rec.failedAt;
+    count += 1;
+  }
+  if (count === 0) return '';
+  return count === 1 ? '1 shown hit has a failed check' : `${count} shown hits have a failed check`;
+}
+
+function hitsFromStdioText(text: string): Array<Record<string, unknown>> {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (Array.isArray(parsed)) return parsed as Array<Record<string, unknown>>;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { hits?: unknown }).hits)
+    ) {
+      return (parsed as { hits: Array<Record<string, unknown>> }).hits;
+    }
+  } catch {
+    // stdio fallback often returns `file.md: score` lines
+  }
+  const hits: Array<Record<string, unknown>> = [];
+  for (const match of text.matchAll(/^([^\s:]+\.md):/gm)) {
+    if (match[1]) hits.push({ file: match[1] });
+  }
+  return hits;
+}
+
+async function annotateStdioResult(result: RecallResult): Promise<RecallResult> {
+  const hits = result.hits ?? hitsFromStdioText(result.text);
+  const tail = await annotateFailedChecks(hits);
+  if (!tail) return { ...result, hits };
+  const marks = hits
+    .filter((h) => h.check_failed === true)
+    .map((h) => `${h.file}: check failed ${h.check_failed_at}`)
+    .join('\n');
+  const text = `${result.text}\n${marks}\n${tail}`;
+  return { ...result, hits, text, raw: rawFromText(text) };
+}
+
 function codeRefWarnings(h: Record<string, unknown>): string {
   if (!Array.isArray(h.code_refs)) return '';
   return (h.code_refs as CodeRefResult[])
@@ -289,9 +344,12 @@ async function httpRecall(opts: RecallOptions): Promise<RecallResult | null> {
     if (opts.compact) return formatHitsCompact(hits);
     return formatHits(hits);
   };
+  let checkTail = '';
   const annotate = async (hits: Array<Record<string, unknown>>): Promise<void> => {
     if (opts.files) await annotateTitles(hits, opts.vaultPath);
     if (opts.verifyCode) await annotateCodeRefs(hits, opts.vaultPath, opts.forgeGroups ?? {});
+    const tail = await annotateFailedChecks(hits);
+    checkTail = tail ? `\n${tail}` : '';
   };
   try {
     if (opts.tier === 'expand') {
@@ -306,7 +364,7 @@ async function httpRecall(opts: RecallOptions): Promise<RecallResult | null> {
       const expandTail = opts.compact
         ? `\n+${body.expansions.length} linked (use --json for full)`
         : `\n---expansions---\n${JSON.stringify(body.expansions, null, 2)}`;
-      const text = `${fmt(body.hits)}${expandTail}`;
+      const text = `${fmt(body.hits)}${expandTail}${checkTail}`;
       return {
         tool: 'http:expand',
         text,
@@ -333,10 +391,12 @@ async function httpRecall(opts: RecallOptions): Promise<RecallResult | null> {
       const judged = await opts.judgeHits(hits.hits);
       hits.hits = judged.hits;
       judgedTail = judged.tail ? `\n${judged.tail}` : '';
+      const tail = await annotateFailedChecks(hits.hits);
+      checkTail = tail ? `\n${tail}` : '';
     }
     const note = opts.judgeHits ? judgedTail : confidenceNote(hits.confidence);
     if (opts.tier === 'fast') {
-      const text = `${fmt(hits.hits)}${note}`;
+      const text = `${fmt(hits.hits)}${note}${checkTail}`;
       return {
         tool: 'http:search',
         text,
@@ -349,7 +409,7 @@ async function httpRecall(opts: RecallOptions): Promise<RecallResult | null> {
     // deep tier: search then related_notes on the top hit
     const topFile = (hits.hits[0]?.file as string | undefined) ?? null;
     if (!topFile) {
-      const text = `${fmt(hits.hits)}${note}`;
+      const text = `${fmt(hits.hits)}${note}${checkTail}`;
       return {
         tool: 'http:search',
         text,
@@ -362,7 +422,7 @@ async function httpRecall(opts: RecallOptions): Promise<RecallResult | null> {
     const relatedTail = opts.compact
       ? `\n+related to ${topFile} (use --deep --json for full)`
       : `\n---related to ${topFile}---\n${JSON.stringify(related, null, 2)}`;
-    const text = `${fmt(hits.hits)}${relatedTail}${note}`;
+    const text = `${fmt(hits.hits)}${relatedTail}${note}${checkTail}`;
     return {
       tool: 'http:search+related',
       text,
@@ -440,7 +500,7 @@ export async function recall(opts: RecallOptions): Promise<RecallResult> {
       'recall: --verify-code skipped - fell back to the stdio transport, where code refs are not validated\n',
     );
   }
-  return stdioRecall(opts);
+  return annotateStdioResult(await stdioRecall(opts));
 }
 
 export function extractFirstFile(rendered: string): string | null {

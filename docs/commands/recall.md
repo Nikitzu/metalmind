@@ -22,6 +22,7 @@ metalmind recall "how we version the API"
 - `-k <n>` limits the results to the top `n`.
 - `--list-recent <n>` lists the most recently changed notes, no query needed.
 - `--json` prints structured output.
+- A hit whose note check last failed is marked with the date it failed. Recall does not run the check. See [note checks](../note-checks.md).
 
 ## How it is fast
 

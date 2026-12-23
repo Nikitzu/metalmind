@@ -6,6 +6,12 @@ The single source of truth for a release is the git tag and the published [npm p
 
 ---
 
+## Unreleased
+
+### Added
+
+- **A note can carry a check.** Stamp `verify` and `verify_cwd` with scribe. `metalmind doctor --checks` lists every command, asks before running, and records the result locally. The first approval of a command must come from a terminal. Outside a terminal, `--yes` runs only checks already approved there. Recall marks a hit whose last check failed. Checks never run from recall, stamp, init, sync, or the watcher.
+
 ## 1.6.0 - 2026-12-22
 
 ### Added

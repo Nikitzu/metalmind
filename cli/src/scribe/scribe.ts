@@ -67,6 +67,8 @@ export interface CreateOpts {
   moc?: boolean;
   dryRun?: boolean;
   code?: string[];
+  verify?: string;
+  verifyCwd?: string;
   extra?: Record<string, unknown>;
 }
 
@@ -84,6 +86,8 @@ export interface PatchOpts {
   date?: DateArg;
   dryRun?: boolean;
   frontmatter?: boolean;
+  verify?: string;
+  verifyCwd?: string;
 }
 
 export function slugify(s: string): string {
@@ -438,6 +442,8 @@ export async function scribeCreate(
     updated: isoDate(now),
     status: 'active',
     code: opts.code,
+    verify: opts.verify,
+    verify_cwd: opts.verifyCwd,
     ...opts.extra,
   });
   const body = opts.body.endsWith('\n') ? opts.body : `${opts.body}\n`;
@@ -474,7 +480,13 @@ export async function scribeUpdate(
   notePath: string,
   body: string,
   ctx: ScribeOpts,
-  opts: { dryRun?: boolean; date?: DateArg; code?: string[] } = {},
+  opts: {
+    dryRun?: boolean;
+    date?: DateArg;
+    code?: string[];
+    verify?: string;
+    verifyCwd?: string;
+  } = {},
 ): Promise<{ path: string }> {
   assertCodeRefs(opts.code);
   const abs = resolveNotePath(notePath, ctx.vaultRoot);
@@ -495,9 +507,25 @@ export async function scribeUpdate(
           )
         : removeFrontmatterField(bumped, 'code');
   }
+  bumped = stampVerifyFields(bumped, opts.verify, opts.verifyCwd);
   const next = body.trim() ? `${bumped.trimEnd()}\n\n${body.trim()}\n` : bumped;
   await writeFile(abs, next, 'utf8');
   return { path: abs };
+}
+
+function stampVerifyFields(source: string, verify?: string, verifyCwd?: string): string {
+  let next = source;
+  if (verify !== undefined) {
+    next = verify.trim()
+      ? rewriteFrontmatterField(next, 'verify', yamlScalar(verify))
+      : removeFrontmatterField(next, 'verify');
+  }
+  if (verifyCwd !== undefined) {
+    next = verifyCwd.trim()
+      ? rewriteFrontmatterField(next, 'verify_cwd', yamlScalar(verifyCwd))
+      : removeFrontmatterField(next, 'verify_cwd');
+  }
+  return next;
 }
 
 export async function scribePatch(
@@ -506,6 +534,7 @@ export async function scribePatch(
   ctx: ScribeOpts,
 ): Promise<{ path: string }> {
   const findMode = opts.find !== undefined || opts.replace !== undefined;
+  const verifyMode = opts.verify !== undefined || opts.verifyCwd !== undefined;
   if (findMode && opts.section !== undefined) {
     throw new Error('pass either --section (with body) or --find/--replace, not both');
   }
@@ -515,6 +544,17 @@ export async function scribePatch(
   const now = ctx.now ? ctx.now() : new Date();
   assertDailyDateAck(abs, opts.date, now, 'patch');
   const raw = await readFile(abs, 'utf8');
+
+  if (verifyMode && !findMode && opts.section === undefined && !opts.frontmatter) {
+    if (opts.dryRun) return { path: abs };
+    const next = stampVerifyFields(
+      rewriteFrontmatterField(raw, 'updated', isoDate(now)),
+      opts.verify,
+      opts.verifyCwd,
+    );
+    await writeFile(abs, next, 'utf8');
+    return { path: abs };
+  }
 
   if (opts.frontmatter) {
     if (opts.section !== undefined) {

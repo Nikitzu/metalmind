@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractFirstFile, recall } from './recall.js';
@@ -747,5 +747,137 @@ describe('judged recall print', () => {
     expect(res.hits?.map((h) => h.file)).toEqual(['B.md', 'C.md']);
     expect(res.text).toContain('judged: 2 of 3 kept');
     expect(res.text).not.toContain("the engine's top hits");
+  });
+});
+
+describe('recall failed note checks', () => {
+  let originalFetch: typeof globalThis.fetch;
+  const statePath = () => join(homedir(), '.metalmind', 'note-checks.json');
+
+  beforeEach(async () => {
+    originalFetch = globalThis.fetch;
+    await mkdir(join(homedir(), '.metalmind'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+    await rm(statePath(), { force: true });
+  });
+
+  function hitsResponse(hits: Array<Record<string, unknown>>) {
+    return new Response(JSON.stringify({ hits }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  it('marks a failed check on the hit, in JSON, and in the tail', async () => {
+    await writeFile(
+      statePath(),
+      JSON.stringify({
+        notes: {
+          'Work/claim.md': {
+            hash: 'abc',
+            approved: true,
+            status: 'failed',
+            checkedAt: '2026-12-23',
+            failedAt: '2026-12-23',
+            excerpt: 'no',
+          },
+        },
+      }),
+    );
+    globalThis.fetch = vi.fn(async () =>
+      hitsResponse([
+        { file: 'Work/claim.md', heading: '(root)', score: 0.9, text: 'claim' },
+        { file: 'Work/ok.md', heading: '(root)', score: 0.8, text: 'ok' },
+      ]),
+    ) as typeof fetch;
+
+    const compact = await recall({
+      vaultPath: '/tmp/vault',
+      query: 'claim',
+      tier: 'fast',
+      compact: true,
+    });
+    expect(compact.text).toContain('check failed 2026-12-23');
+    expect(compact.text).toContain('1 shown hit has a failed check');
+    expect(compact.hits?.[0]).toMatchObject({
+      check_failed: true,
+      check_failed_at: '2026-12-23',
+    });
+    expect(compact.hits?.[1]?.check_failed).toBeUndefined();
+  });
+
+  it('prints a never-checked or passing note exactly as today', async () => {
+    globalThis.fetch = vi.fn(async () =>
+      hitsResponse([{ file: 'Work/ok.md', heading: '(root)', score: 0.8, text: 'ok' }]),
+    ) as typeof fetch;
+    const before = await recall({
+      vaultPath: '/tmp/vault',
+      query: 'ok',
+      tier: 'fast',
+      compact: true,
+    });
+    await writeFile(
+      statePath(),
+      JSON.stringify({
+        notes: {
+          'Work/ok.md': {
+            hash: 'abc',
+            approved: true,
+            status: 'passed',
+            checkedAt: '2026-12-23',
+            failedAt: null,
+            excerpt: '',
+          },
+        },
+      }),
+    );
+    const after = await recall({
+      vaultPath: '/tmp/vault',
+      query: 'ok',
+      tier: 'fast',
+      compact: true,
+    });
+    expect(after.text).toBe(before.text);
+    expect(after.hits?.[0]?.check_failed).toBeUndefined();
+  });
+
+  it('marks the same failed check on the stdio fallback', async () => {
+    await writeFile(
+      statePath(),
+      JSON.stringify({
+        notes: {
+          'Work/claim.md': {
+            hash: 'abc',
+            approved: true,
+            status: 'failed',
+            checkedAt: '2026-12-23',
+            failedAt: '2026-12-23',
+            excerpt: 'no',
+          },
+        },
+      }),
+    );
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error('ECONNREFUSED');
+    }) as typeof fetch;
+    const { StdioMcpClient } = await import('./mcp-client.js');
+    vi.spyOn(StdioMcpClient.prototype, 'start').mockResolvedValue(undefined);
+    vi.spyOn(StdioMcpClient.prototype, 'callTool').mockResolvedValue({
+      content: [{ type: 'text', text: 'Work/claim.md: 0.5\nclaim' }],
+    });
+    vi.spyOn(StdioMcpClient.prototype, 'close').mockResolvedValue(undefined);
+
+    const res = await recall({ vaultPath: '/tmp/vault', query: 'claim', tier: 'fast' });
+    expect(res.transport).toBe('stdio');
+    expect(res.text).toContain('check failed 2026-12-23');
+    expect(res.hits?.[0]).toMatchObject({
+      file: 'Work/claim.md',
+      check_failed: true,
+      check_failed_at: '2026-12-23',
+    });
   });
 });

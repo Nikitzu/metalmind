@@ -60,6 +60,8 @@ export async function scribeCreateCmd(
     moc?: boolean;
     dryRun?: boolean;
     code?: string;
+    verify?: string;
+    verifyCwd?: string;
     force?: boolean;
   },
 ): Promise<boolean> {
@@ -118,6 +120,8 @@ export async function scribeCreateCmd(
         date: opts.date,
         moc: opts.moc,
         dryRun: opts.dryRun,
+        verify: opts.verify,
+        verifyCwd: opts.verifyCwd,
       },
       { vaultRoot: cfg.vaultPath },
     );
@@ -141,7 +145,15 @@ export async function scribeCreateCmd(
 
 export async function scribeUpdateCmd(
   notePath: string,
-  opts: { body?: string; date?: string; dryRun?: boolean; code?: string; force?: boolean },
+  opts: {
+    body?: string;
+    date?: string;
+    dryRun?: boolean;
+    code?: string;
+    verify?: string;
+    verifyCwd?: string;
+    force?: boolean;
+  },
 ): Promise<void> {
   try {
     const code =
@@ -151,8 +163,10 @@ export async function scribeUpdateCmd(
             .split(',')
             .map((c) => c.trim())
             .filter(Boolean);
-    const body = opts.body ?? (code === undefined ? await readStdin() : '');
-    if (!body.trim() && code === undefined) {
+    const fieldsOnly =
+      code !== undefined || opts.verify !== undefined || opts.verifyCwd !== undefined;
+    const body = opts.body ?? (fieldsOnly ? '' : await readStdin());
+    if (!body.trim() && !fieldsOnly) {
       throw new Error('empty body - pipe content on stdin or pass --body');
     }
     const cfg = await readConfig();
@@ -187,6 +201,8 @@ export async function scribeUpdateCmd(
         date: opts.date,
         dryRun: opts.dryRun,
         code,
+        verify: opts.verify,
+        verifyCwd: opts.verifyCwd,
       },
     );
     log.success(`${opts.dryRun ? 'would update' : 'updated'} ${res.path}`);
@@ -206,11 +222,32 @@ export async function scribePatchCmd(
     date?: string;
     dryRun?: boolean;
     frontmatter?: boolean;
+    verify?: string;
+    verifyCwd?: string;
   },
 ): Promise<void> {
   try {
     const occurrence = opts.occurrence ? Number.parseInt(opts.occurrence, 10) : undefined;
     const findMode = opts.find !== undefined || opts.replace !== undefined;
+    if (
+      (opts.verify !== undefined || opts.verifyCwd !== undefined) &&
+      !findMode &&
+      !opts.section &&
+      !opts.frontmatter
+    ) {
+      const res = await scribePatch(
+        notePath,
+        {
+          verify: opts.verify,
+          verifyCwd: opts.verifyCwd,
+          date: opts.date,
+          dryRun: opts.dryRun,
+        },
+        await ctx(),
+      );
+      log.success(`${opts.dryRun ? 'would patch' : 'patched'} verify fields in ${res.path}`);
+      return;
+    }
     if (findMode) {
       const res = await scribePatch(
         notePath,

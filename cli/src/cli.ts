@@ -124,6 +124,8 @@ type DoctorCliOpts = {
   recallAuditDays?: number;
   recallLog?: 'on' | 'off';
   recallToken?: 'on' | 'off';
+  checks?: boolean;
+  yes?: boolean;
 };
 const recallLogOption = () =>
   new Option(
@@ -145,6 +147,11 @@ program
     'Replay the recall log; surface zero-hit and weak queries as /save candidates',
   )
   .option('--recall-audit-days <n>', 'Window for --recall-audit (default 56)', (v) => Number(v))
+  .option('--checks', 'Run note verify commands after listing them')
+  .option(
+    '--yes',
+    'Outside a terminal, run only checks already approved in a terminal. In a terminal, --yes does not skip the question for a check with no matching approval',
+  )
   .addOption(recallLogOption())
   .addOption(recallTokenOption())
   .action((cmdOpts: DoctorCliOpts) => doctor('doctor', cmdOpts));
@@ -157,6 +164,11 @@ program
     'Replay the recall log; surface zero-hit and weak queries as /save candidates',
   )
   .option('--recall-audit-days <n>', 'Window for --recall-audit (default 56)', (v) => Number(v))
+  .option('--checks', 'Run note verify commands after listing them')
+  .option(
+    '--yes',
+    'Outside a terminal, run only checks already approved in a terminal. In a terminal, --yes does not skip the question for a check with no matching approval',
+  )
   .addOption(recallLogOption())
   .addOption(recallTokenOption())
   .action((cmdOpts: DoctorCliOpts) => doctor('pulse', cmdOpts));
@@ -436,6 +448,8 @@ function attachScribeSubcommands(parent: Command): void {
     .option('--date <date>', dateFlagDescription)
     .option('--body <body>', 'Body inline (otherwise read from stdin)')
     .option('--code <csv>', 'Comma-separated code refs (repo#symbol) this note is about')
+    .option('--verify <command>', 'Command that succeeds while this note is still true')
+    .option('--verify-cwd <dir>', 'Working directory for --verify')
     .option('--no-moc', 'Skip appending a link to the project MOC')
     .option('--dry-run', 'Preview only')
     .option('--force', 'Create even when the judge says an existing note covers it')
@@ -447,6 +461,8 @@ function attachScribeSubcommands(parent: Command): void {
     .description('Append body to an existing note and bump updated:. Accepts kind:slug shortcut.')
     .option('--body <body>', 'Body inline (otherwise read from stdin)')
     .option('--code <csv>', 'Re-stamp the code: frontmatter refs (repo#symbol, comma-separated)')
+    .option('--verify <command>', 'Set the verify command; empty clears it')
+    .option('--verify-cwd <dir>', 'Set the verify working directory; empty clears it')
     .option('--date <date>', dateFlagDescription)
     .option('--dry-run', 'Preview only')
     .option('--force', 'Append even when the judge says an existing note covers it')
@@ -466,6 +482,8 @@ function attachScribeSubcommands(parent: Command): void {
       '--occurrence <n>',
       '1-indexed occurrence when the section or --find text matches multiple times',
     )
+    .option('--verify <command>', 'Set the verify command; empty clears it')
+    .option('--verify-cwd <dir>', 'Set the verify working directory; empty clears it')
     .option('--date <date>', dateFlagDescription)
     .option('--dry-run', 'Preview only')
     .action((note: string, cmdOpts) => scribePatchCmd(note, cmdOpts));
