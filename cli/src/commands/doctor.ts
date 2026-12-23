@@ -2,9 +2,10 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, platform } from 'node:os';
 import { basename, join } from 'node:path';
-import { intro, log, outro } from '@clack/prompts';
+import { confirm, intro, log, outro } from '@clack/prompts';
 import pkg from '../../package.json' with { type: 'json' };
 import { recallTokenPath } from '../backends/recall-token.js';
+import { runDoctorChecks } from '../checks/note-checks.js';
 import {
   type CodeRefStatus,
   collectVaultCodeRefs,
@@ -54,6 +55,8 @@ export interface DoctorOptions {
   recallAuditDays?: number;
   recallLog?: 'on' | 'off';
   recallToken?: 'on' | 'off';
+  checks?: boolean;
+  yes?: boolean;
 }
 
 export interface DeepCheck {
@@ -982,6 +985,31 @@ export async function doctor(invokedAs = 'doctor', opts: DoctorOptions = {}): Pr
     intro(`metalmind ${invokedAs} --recall-audit`);
     await runRecallAudit({ days: opts.recallAuditDays });
     outro('Audit complete.');
+    return;
+  }
+  if (opts.checks) {
+    intro(`metalmind ${invokedAs} --checks`);
+    const config = await readConfig();
+    if (!config) {
+      log.error('No metalmind config. Run `metalmind init` first.');
+      process.exitCode = 1;
+      return;
+    }
+    const result = await runDoctorChecks({
+      vaultPath: config.vaultPath,
+      yes: opts.yes,
+      isTTY: Boolean(process.stdin.isTTY),
+      ask: async (check) => {
+        const answer = await confirm({
+          message: `Run check for ${check.relPath}?`,
+          initialValue: false,
+        });
+        return answer === true;
+      },
+    });
+    for (const line of result.lines) log.info(line);
+    outro(result.failed > 0 ? `${result.failed} check(s) failed.` : 'Checks complete.');
+    if (result.exitCode !== 0) process.exitCode = result.exitCode;
     return;
   }
   intro(`metalmind ${invokedAs}${opts.deep ? ' --deep' : ''}`);

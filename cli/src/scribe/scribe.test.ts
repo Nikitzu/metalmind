@@ -220,6 +220,61 @@ describe('scribe CRUD', () => {
     expect(raw).toContain('code: ["metalmind#stamp"]');
   });
 
+  it('create --verify stamps verify and verify_cwd', async () => {
+    const ctx = { vaultRoot: vault, now: fixedNow };
+    const { path } = await scribeCreate(
+      {
+        kind: 'work',
+        title: 'claim',
+        body: 'tests run with pnpm test',
+        verify: 'pnpm test',
+        verifyCwd: '/tmp/repo',
+      },
+      ctx,
+    );
+    const raw = await readFile(path, 'utf8');
+    expect(raw).toContain('verify: pnpm test');
+    expect(raw).toContain('verify_cwd: /tmp/repo');
+  });
+
+  it('update --verify re-stamps and an empty value clears both fields', async () => {
+    const ctx = { vaultRoot: vault, now: fixedNow };
+    const { path } = await scribeCreate({ kind: 'work', title: 'claim2', body: 'b' }, ctx);
+    await scribeUpdate(path, '', ctx, { verify: 'pnpm test', verifyCwd: 'repos/app' });
+    let raw = await readFile(path, 'utf8');
+    expect(raw).toContain('verify: pnpm test');
+    expect(raw).toContain('verify_cwd: repos/app');
+    await scribeUpdate(path, '', ctx, { verify: '', verifyCwd: '' });
+    raw = await readFile(path, 'utf8');
+    expect(raw).not.toMatch(/^verify:/m);
+    expect(raw).not.toMatch(/^verify_cwd:/m);
+  });
+
+  it('patch --verify sets the fields without a section or find', async () => {
+    const ctx = { vaultRoot: vault, now: fixedNow };
+    const { path } = await scribeCreate({ kind: 'work', title: 'claim3', body: 'b' }, ctx);
+    await scribePatch(path, { verify: 'test -f ok', verifyCwd: '/tmp/repo' }, ctx);
+    const raw = await readFile(path, 'utf8');
+    expect(raw).toContain('verify: test -f ok');
+    expect(raw).toContain('verify_cwd: /tmp/repo');
+  });
+
+  it('create --verify dry-run writes nothing', async () => {
+    const ctx = { vaultRoot: vault, now: fixedNow };
+    const res = await scribeCreate(
+      {
+        kind: 'work',
+        title: 'claim-dry',
+        body: 'b',
+        verify: 'true',
+        verifyCwd: '/tmp/repo',
+        dryRun: true,
+      },
+      ctx,
+    );
+    await expect(readFile(res.path, 'utf8')).rejects.toThrow();
+  });
+
   it('update: appends body and bumps updated', async () => {
     const ctx = { vaultRoot: vault, now: fixedNow };
     const { path } = await scribeCreate(

@@ -22,3 +22,15 @@ metalmind note show work:vector-store-choice
 - `archive` moves a note to `Archive/`; `delete` moves it to the trash.
 - `rename` renames a note and rewrites every link to it.
 - `list` and `show` read notes.
+
+## Checks
+
+A note can carry a command that succeeds while the note is still true:
+
+```bash
+echo "Tests run with pnpm test" | metalmind note create "How tests run" --kind work --verify "pnpm test" --verify-cwd /path/to/repo
+metalmind note update work:how-tests-run --verify "pnpm test" --verify-cwd /path/to/repo
+metalmind note patch work:how-tests-run --verify "" --verify-cwd ""
+```
+
+`--verify` is the command. `--verify-cwd` is the directory it runs in. An empty value clears the field. Running the checks is a separate step: `metalmind doctor --checks`.
