@@ -19,7 +19,7 @@ verify_cwd: /Users/you/src/app
 
 `verify` is the command. `verify_cwd` is the directory it runs in. A relative directory is resolved from the vault root. If the directory is missing, doctor reports that the check cannot run. It never guesses another place.
 
-`scribe create`, `update`, and `patch` can set or clear both fields. Decision notes already use a different `check:` field for review rules, so note checks use `verify`.
+`note create`, `update`, and `patch` can set or clear both fields. Decision notes already use a different `check:` field for review rules, so note checks use `verify`.
 
 ## Running checks
 
